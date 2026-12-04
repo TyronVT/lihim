@@ -1,0 +1,93 @@
+# LihimTreasury
+
+A Soroban contract for shared group funds. A group of 2–20 members, which can be G accounts or contract accounts (C addresses), holds one Stellar Asset Contract token. Members propose payments, and tokens leave the contract only through `execute` on an approved proposal. The contract has no admin and no upgrade entrypoint.
+
+Status: D1 (treasury core). The sealed commit-reveal approvals arrive in D2. The spending cap, execution delay, cancel vote, expiry and configuration changes arrive in D3. Their settings are already validated and stored at creation.
+
+Testnet only, test tokens only. This contract is not audited and not production-ready.
+
+This crate is independent of the rest of the repository. It has its own Cargo workspace and lockfile, and it does not depend on any other Lihim crate.
+
+## Build and test
+
+```sh
+cd contracts/lihim-treasury
+cargo test                    # unit tests, including a contract-account member
+stellar contract build        # target/wasm32v1-none/release/lihim_treasury.wasm
+./scripts/check-spec.sh       # release wasm exposes exactly the allowed functions
+```
+
+`check-spec.sh` fails if the release wasm's contract spec contains any function outside an allow-list. That covers an admin, upgrade, withdraw or sweep function, and any test-only helper. To check the wasm published to the Registry, pass its path: `./scripts/check-spec.sh path/to/lihim_treasury.wasm`.
+
+`test-wallet/` holds a minimal ed25519 contract account. It is used only by the tests and by the Week 1 Testnet check (`scripts/week1-check.mjs`, results in [WEEK1-CHECK.md](WEEK1-CHECK.md)).
+
+## Interface (D1)
+
+| Function | Who | What |
+|---|---|---|
+| `__constructor(members, config)` | deployer, once | Validates and stores the treasury. The host refuses any later call. |
+| `deposit(from, amount)` | anyone, signed by `from` | Moves `amount` of the token into the treasury. Emits `deposit`. |
+| `propose(member, recipient, amount, memo_hash)` | member, signed | Creates a payment proposal. The voting window comes from the config. Returns the id (1, 2, …). Emits `proposed`. |
+| `execute(proposal_id)` | anyone, no signature | Pays an approved proposal once. Emits `executed`. |
+| `config()`, `members()`, `balance()`, `proposal(id)` | anyone | Reads. |
+
+`create` rejects:
+
+| Condition | Error |
+|---|---|
+| Fewer than 2 or more than 20 members | `InvalidMemberCount` (300) |
+| Duplicate members | `DuplicateMember` (301) |
+| M = 0 or M > N | `InvalidThreshold` (302) |
+| Cancel quorum = 0 or > N | `InvalidCancelQuorum` (303) |
+| Cap ≤ 0 | `InvalidCap` (304) |
+| Any duration = 0 | `InvalidDuration` (305) |
+
+## Storage layout
+
+All state is in persistent storage.
+
+| Key | Value | Written by |
+|---|---|---|
+| `Config` | `Config`: token, threshold, cancel quorum, cap and period, voting/reveal windows, delay, expiry | constructor (D3: executed config changes) |
+| `Members` | `Vec<Address>` | constructor (D3: executed config changes) |
+| `NextProposalId` | `u64` | constructor, `propose` |
+| `Proposal(id)` | `Proposal` | `propose`, `execute` (D2/D3: status changes) |
+| `Commitment(id, member)` | sealed commitment (D2) | `commit` |
+| `Payout(period)` | total paid in a spend period (D3) | `execute` |
+
+## TTL strategy
+
+Persistent entries are archived when their TTL runs out. The contract keeps them alive in two ways:
+
+- **On every write**, the written entry is extended. If its TTL is below 30 days (518,400 ledgers), it goes back up to 120 days (2,073,600 ledgers).
+- **On every state-changing call** (constructor, `deposit`, `propose`, `execute`), `Config`, `Members`, `NextProposalId` and the contract instance (which includes the wasm code) get the same extension.
+
+As a result, the treasury-wide entries always have at least 30 days left after the last state-changing call. Each proposal has at least 30 days left after it was last written. Reads do not extend anything, because simulated reads are never committed.
+
+A treasury left idle longer than that can be kept alive by anyone. Extending a TTL needs no permission from the contract. Any funded account can run:
+
+```sh
+# contract instance and code
+stellar contract extend --id <TREASURY> --ledgers-to-extend 2073600 --source-account <ANY> --network testnet
+# one persistent entry (base64 XDR of the key)
+stellar contract extend --id <TREASURY> --key-xdr <KEY_XDR> --durability persistent \
+    --ledgers-to-extend 2073600 --source-account <ANY> --network testnet
+```
+
+| Key | `--key-xdr` |
+|---|---|
+| `Config` | `AAAAEAAAAAEAAAABAAAADwAAAAZDb25maWcAAA==` |
+| `Members` | `AAAAEAAAAAEAAAABAAAADwAAAAdNZW1iZXJzAA==` |
+| `NextProposalId` | `AAAAEAAAAAEAAAABAAAADwAAAA5OZXh0UHJvcG9zYWxJZAAA` |
+| `Proposal(1)` | `AAAAEAAAAAEAAAACAAAADwAAAAhQcm9wb3NhbAAAAAUAAAAAAAAAAQ==` |
+
+For `Proposal(n)`, the key is `ScVal::Vec([Symbol("Proposal"), U64(n)])` encoded as base64 XDR. The last 8 bytes of the example above hold `n`.
+
+**Restoring an archived entry.** An archived entry is not lost. Restore it with the same key, then extend it:
+
+```sh
+stellar contract restore --id <TREASURY> --key-xdr <KEY_XDR> --durability persistent \
+    --source-account <ANY> --network testnet
+```
+
+Simulation reports the archived entries a call needs (`restorePreamble`). The Stellar CLI restores them before invoking, and the JS SDK's contract client does the same with `restore: true`.

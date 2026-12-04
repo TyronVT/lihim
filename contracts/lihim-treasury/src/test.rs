@@ -1,0 +1,601 @@
+extern crate std;
+
+use super::*;
+use ed25519_dalek::{Signer, SigningKey};
+use soroban_sdk::{
+    testutils::{Address as _, AuthorizedFunction, AuthorizedInvocation, Events as _, Ledger as _},
+    token::{StellarAssetClient, TokenClient},
+    vec,
+    xdr::{
+        self, HashIdPreimage, HashIdPreimageSorobanAuthorization, InvokeContractArgs, Limits,
+        ScVal, SorobanAddressCredentials, SorobanAuthorizationEntry, SorobanAuthorizedFunction,
+        SorobanAuthorizedInvocation, SorobanCredentials, WriteXdr,
+    },
+    Symbol, TryFromVal,
+};
+use treasury_test_wallet::{Ed25519Signature, TestWallet};
+
+const NOW: u64 = 1_000_000;
+const VOTING_WINDOW: u64 = 3_600;
+
+fn config(token: &Address) -> Config {
+    Config {
+        token: token.clone(),
+        threshold: 2,
+        cancel_quorum: 2,
+        spend_cap: 1_000,
+        spend_period: 7 * 86_400,
+        voting_window: VOTING_WINDOW,
+        reveal_window: 3_600,
+        execution_delay: 86_400,
+        expiry: 7 * 86_400,
+    }
+}
+
+struct Fx {
+    env: Env,
+    t: LihimTreasuryClient<'static>,
+    token: TokenClient<'static>,
+    sac: StellarAssetClient<'static>,
+    members: Vec<Address>,
+}
+
+impl Fx {
+    fn new() -> Self {
+        let env = Env::default();
+        env.mock_all_auths();
+        env.ledger().set_timestamp(NOW);
+        let token_id = env
+            .register_stellar_asset_contract_v2(Address::generate(&env))
+            .address();
+        let members = vec![
+            &env,
+            Address::generate(&env),
+            Address::generate(&env),
+            Address::generate(&env),
+        ];
+        let t_id = env.register(LihimTreasury, (members.clone(), config(&token_id)));
+        Fx {
+            t: LihimTreasuryClient::new(&env, &t_id),
+            token: TokenClient::new(&env, &token_id),
+            sac: StellarAssetClient::new(&env, &token_id),
+            members,
+            env,
+        }
+    }
+
+    fn member(&self, i: u32) -> Address {
+        self.members.get_unchecked(i)
+    }
+
+    fn memo(&self) -> BytesN<32> {
+        BytesN::from_array(&self.env, &[7; 32])
+    }
+
+    /// A funded non-member deposits `amount`.
+    fn fund(&self, amount: i128) {
+        let donor = Address::generate(&self.env);
+        self.sac.mint(&donor, &amount);
+        self.t.deposit(&donor, &amount);
+    }
+
+    fn propose(&self, recipient: &Address, amount: i128) -> u64 {
+        self.t
+            .propose(&self.member(0), recipient, &amount, &self.memo())
+    }
+
+    /// Stand-in for D2's approval path: writes the status directly into the
+    /// contract's storage. Test-only, so nothing like it exists in the wasm.
+    fn approve(&self, id: u64) {
+        self.env.as_contract(&self.t.address, || {
+            let key = DataKey::Proposal(id);
+            let mut p: Proposal = self.env.storage().persistent().get(&key).unwrap();
+            p.status = ProposalStatus::Approved;
+            self.env.storage().persistent().set(&key, &p);
+        });
+    }
+}
+
+// ----------------------------------------------------------------------
+// LIH-6: creation
+// ----------------------------------------------------------------------
+
+#[test]
+fn create_stores_config_and_members() {
+    let fx = Fx::new();
+    assert_eq!(fx.t.config(), config(&fx.token.address));
+    assert_eq!(fx.t.members(), fx.members);
+    assert_eq!(fx.t.balance(), 0);
+}
+
+#[test]
+fn create_accepts_member_count_bounds_and_threshold_n() {
+    for n in [MIN_MEMBERS, MAX_MEMBERS] {
+        let env = Env::default();
+        let token = Address::generate(&env);
+        let members = generate(&env, n);
+        let mut c = config(&token);
+        c.threshold = n;
+        c.cancel_quorum = n;
+        let id = env.register(LihimTreasury, (members.clone(), c));
+        assert_eq!(LihimTreasuryClient::new(&env, &id).members().len(), n);
+    }
+}
+
+fn generate(env: &Env, n: u32) -> Vec<Address> {
+    let mut v = Vec::new(env);
+    for _ in 0..n {
+        v.push_back(Address::generate(env));
+    }
+    v
+}
+
+/// Registers a treasury with `n` members and a tweaked config; expected to
+/// panic with the given contract error.
+fn create_with(n: u32, tweak: impl FnOnce(&mut Config, &mut Vec<Address>)) {
+    let env = Env::default();
+    let token = Address::generate(&env);
+    let mut members = generate(&env, n);
+    let mut c = config(&token);
+    tweak(&mut c, &mut members);
+    env.register(LihimTreasury, (members, c));
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #300)")]
+fn create_rejects_one_member() {
+    create_with(1, |c, _| {
+        c.threshold = 1;
+        c.cancel_quorum = 1;
+    });
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #300)")]
+fn create_rejects_twenty_one_members() {
+    create_with(MAX_MEMBERS + 1, |_, _| {});
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #301)")]
+fn create_rejects_duplicate_member() {
+    create_with(3, |_, m| m.set(2, m.get_unchecked(0)));
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #302)")]
+fn create_rejects_threshold_zero() {
+    create_with(3, |c, _| c.threshold = 0);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #302)")]
+fn create_rejects_threshold_above_member_count() {
+    create_with(3, |c, _| c.threshold = 4);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #303)")]
+fn create_rejects_cancel_quorum_zero() {
+    create_with(3, |c, _| c.cancel_quorum = 0);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #303)")]
+fn create_rejects_cancel_quorum_above_member_count() {
+    create_with(3, |c, _| c.cancel_quorum = 4);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #304)")]
+fn create_rejects_zero_cap() {
+    create_with(3, |c, _| c.spend_cap = 0);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #304)")]
+fn create_rejects_negative_cap() {
+    create_with(3, |c, _| c.spend_cap = -1);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #305)")]
+fn create_rejects_zero_spend_period() {
+    create_with(3, |c, _| c.spend_period = 0);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #305)")]
+fn create_rejects_zero_voting_window() {
+    create_with(3, |c, _| c.voting_window = 0);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #305)")]
+fn create_rejects_zero_reveal_window() {
+    create_with(3, |c, _| c.reveal_window = 0);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #305)")]
+fn create_rejects_zero_execution_delay() {
+    create_with(3, |c, _| c.execution_delay = 0);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #305)")]
+fn create_rejects_zero_expiry() {
+    create_with(3, |c, _| c.expiry = 0);
+}
+
+#[test]
+fn create_cannot_run_twice() {
+    let fx = Fx::new();
+    let other = generate(&fx.env, 2);
+    let args: Vec<Val> = (other, config(&fx.token.address)).into_val(&fx.env);
+    let res = fx.env.try_invoke_contract::<Val, Error>(
+        &fx.t.address,
+        &Symbol::new(&fx.env, "__constructor"),
+        args,
+    );
+    assert!(res.is_err());
+    assert_eq!(fx.t.members(), fx.members);
+}
+
+// ----------------------------------------------------------------------
+// LIH-7: deposits
+// ----------------------------------------------------------------------
+
+#[test]
+fn non_member_deposit_raises_balance_and_emits_event() {
+    let fx = Fx::new();
+    let donor = Address::generate(&fx.env);
+    fx.sac.mint(&donor, &500);
+    fx.t.deposit(&donor, &300);
+    // events() and auths() cover only the latest invocation; capture first.
+    let events = fx.env.events().all().filter_by_contract(&fx.t.address);
+    let auths = fx.env.auths();
+    assert_eq!(
+        events,
+        vec![
+            &fx.env,
+            (
+                fx.t.address.clone(),
+                (Symbol::new(&fx.env, "deposit"), donor.clone()).into_val(&fx.env),
+                Vec::<Val>::from_array(&fx.env, [300i128.into_val(&fx.env)]).into_val(&fx.env),
+            )
+        ]
+    );
+    assert_eq!(fx.t.balance(), 300);
+    assert_eq!(fx.token.balance(&fx.t.address), 300);
+    assert_eq!(fx.token.balance(&donor), 200);
+    // The depositor authorized the deposit, with the token transfer under it.
+    assert_eq!(auths.len(), 1);
+    assert_eq!(auths[0].0, donor);
+    assert_eq!(auths[0].1.sub_invocations.len(), 1);
+}
+
+#[test]
+fn deposit_rejects_zero_and_negative_amounts() {
+    let fx = Fx::new();
+    let donor = Address::generate(&fx.env);
+    fx.sac.mint(&donor, &500);
+    assert_eq!(fx.t.try_deposit(&donor, &0), Err(Ok(Error::InvalidAmount)));
+    assert_eq!(fx.t.try_deposit(&donor, &-5), Err(Ok(Error::InvalidAmount)));
+    assert_eq!(fx.t.balance(), 0);
+}
+
+// ----------------------------------------------------------------------
+// LIH-8: proposals
+// ----------------------------------------------------------------------
+
+#[test]
+fn member_proposes_and_event_is_emitted() {
+    let fx = Fx::new();
+    let to = Address::generate(&fx.env);
+    let id = fx.propose(&to, 250);
+    let events = fx.env.events().all().filter_by_contract(&fx.t.address);
+    assert_eq!(id, 1);
+    assert_eq!(
+        events,
+        vec![
+            &fx.env,
+            (
+                fx.t.address.clone(),
+                (Symbol::new(&fx.env, "proposed"), 1u64).into_val(&fx.env),
+                Vec::<Val>::from_array(
+                    &fx.env,
+                    [
+                        fx.member(0).into_val(&fx.env),
+                        to.into_val(&fx.env),
+                        250i128.into_val(&fx.env),
+                        fx.memo().into_val(&fx.env),
+                        (NOW + VOTING_WINDOW).into_val(&fx.env),
+                    ]
+                )
+                .into_val(&fx.env),
+            )
+        ]
+    );
+    assert_eq!(
+        fx.t.proposal(&1),
+        Proposal {
+            id: 1,
+            proposer: fx.member(0),
+            kind: ProposalKind::Payment(Payment {
+                recipient: to.clone(),
+                amount: 250
+            }),
+            memo_hash: fx.memo(),
+            created_at: NOW,
+            voting_ends: NOW + VOTING_WINDOW,
+            status: ProposalStatus::Voting,
+        }
+    );
+    assert_eq!(fx.propose(&to, 1), 2);
+}
+
+#[test]
+fn propose_requires_the_proposers_auth() {
+    let fx = Fx::new();
+    let to = Address::generate(&fx.env);
+    fx.t.propose(&fx.member(1), &to, &10, &fx.memo());
+    assert_eq!(
+        fx.env.auths(),
+        std::vec![(
+            fx.member(1),
+            AuthorizedInvocation {
+                function: AuthorizedFunction::Contract((
+                    fx.t.address.clone(),
+                    Symbol::new(&fx.env, "propose"),
+                    (fx.member(1), to, 10i128, fx.memo()).into_val(&fx.env),
+                )),
+                sub_invocations: std::vec![],
+            }
+        )]
+    );
+}
+
+/// SOW refusal #1.
+#[test]
+fn non_member_cannot_propose() {
+    let fx = Fx::new();
+    let outsider = Address::generate(&fx.env);
+    assert_eq!(
+        fx.t.try_propose(&outsider, &outsider, &10, &fx.memo()),
+        Err(Ok(Error::NotMember))
+    );
+    assert_eq!(fx.t.try_proposal(&1), Err(Ok(Error::ProposalNotFound)));
+}
+
+#[test]
+fn propose_rejects_zero_and_negative_amounts() {
+    let fx = Fx::new();
+    let to = Address::generate(&fx.env);
+    for amount in [0i128, -1] {
+        assert_eq!(
+            fx.t.try_propose(&fx.member(0), &to, &amount, &fx.memo()),
+            Err(Ok(Error::InvalidAmount))
+        );
+    }
+}
+
+#[test]
+fn unknown_proposal_is_not_found() {
+    let fx = Fx::new();
+    assert_eq!(fx.t.try_proposal(&42), Err(Ok(Error::ProposalNotFound)));
+    assert_eq!(fx.t.try_execute(&42), Err(Ok(Error::ProposalNotFound)));
+}
+
+// ----------------------------------------------------------------------
+// LIH-9: execute
+// ----------------------------------------------------------------------
+
+#[test]
+fn anyone_executes_an_approved_proposal_without_member_auth() {
+    let fx = Fx::new();
+    fx.fund(1_000);
+    let to = Address::generate(&fx.env);
+    let id = fx.propose(&to, 400);
+    fx.approve(id);
+
+    // Enforce auth with no signatures at all: execute must still succeed.
+    fx.env.set_auths(&[]);
+    fx.t.execute(&id);
+    let events = fx.env.events().all().filter_by_contract(&fx.t.address);
+
+    assert_eq!(
+        events,
+        vec![
+            &fx.env,
+            (
+                fx.t.address.clone(),
+                (Symbol::new(&fx.env, "executed"), id).into_val(&fx.env),
+                Vec::<Val>::from_array(&fx.env, [to.into_val(&fx.env), 400i128.into_val(&fx.env)])
+                    .into_val(&fx.env),
+            )
+        ]
+    );
+    assert_eq!(fx.token.balance(&to), 400);
+    assert_eq!(fx.t.balance(), 600);
+    assert_eq!(fx.t.proposal(&id).status, ProposalStatus::Executed);
+}
+
+#[test]
+fn proposal_cannot_be_executed_twice() {
+    let fx = Fx::new();
+    fx.fund(1_000);
+    let to = Address::generate(&fx.env);
+    let id = fx.propose(&to, 400);
+    fx.approve(id);
+    fx.t.execute(&id);
+    assert_eq!(fx.t.try_execute(&id), Err(Ok(Error::NotExecutable)));
+    assert_eq!(fx.token.balance(&to), 400);
+    assert_eq!(fx.t.balance(), 600);
+}
+
+#[test]
+fn proposal_still_voting_is_not_executable() {
+    let fx = Fx::new();
+    fx.fund(1_000);
+    let to = Address::generate(&fx.env);
+    let id = fx.propose(&to, 400);
+    assert_eq!(fx.t.try_execute(&id), Err(Ok(Error::NotExecutable)));
+    assert_eq!(fx.t.balance(), 1_000);
+}
+
+/// SOW refusal #13: tokens move out only through `execute`. Drives every
+/// other entrypoint, from members and outsiders, and checks the balance never
+/// drops. `scripts/check-spec.sh` checks the release wasm exposes no other
+/// function (no withdraw, sweep, admin transfer or upgrade).
+#[test]
+fn no_token_transfer_outside_execute() {
+    let fx = Fx::new();
+    fx.fund(1_000);
+    let outsider = Address::generate(&fx.env);
+    fx.sac.mint(&outsider, &50);
+
+    fx.t.deposit(&outsider, &50);
+    let id = fx.t.propose(&fx.member(0), &outsider, &1_050, &fx.memo());
+    let _ = fx.t.try_propose(&outsider, &outsider, &1_050, &fx.memo());
+    let _ = fx.t.config();
+    let _ = fx.t.members();
+    let _ = fx.t.proposal(&id);
+    let _ = fx.t.try_execute(&id);
+    assert_eq!(fx.t.balance(), 1_050);
+    assert_eq!(fx.token.balance(&outsider), 0);
+
+    fx.approve(id);
+    fx.t.execute(&id);
+    assert_eq!(fx.t.balance(), 0);
+    assert_eq!(fx.token.balance(&outsider), 1_050);
+}
+
+#[test]
+fn execute_beyond_balance_fails_and_changes_nothing() {
+    let fx = Fx::new();
+    fx.fund(100);
+    let to = Address::generate(&fx.env);
+    let id = fx.propose(&to, 400);
+    fx.approve(id);
+    assert!(fx.t.try_execute(&id).is_err());
+    assert_eq!(fx.t.balance(), 100);
+    assert_eq!(fx.t.proposal(&id).status, ProposalStatus::Approved);
+}
+
+// ----------------------------------------------------------------------
+// LIH-5: a contract-account member authorizes through __check_auth
+// ----------------------------------------------------------------------
+
+struct WalletFx {
+    fx: Fx,
+    wallet: Address,
+    key: SigningKey,
+}
+
+impl WalletFx {
+    fn new() -> Self {
+        let fx = Fx::new();
+        let key = SigningKey::from_bytes(&[42; 32]);
+        let owner = BytesN::from_array(&fx.env, &key.verifying_key().to_bytes());
+        let wallet = fx.env.register(TestWallet, (owner,));
+        // Rebuild the treasury with the wallet as member 0.
+        let members = vec![&fx.env, wallet.clone(), fx.member(1), fx.member(2)];
+        let t_id = fx
+            .env
+            .register(LihimTreasury, (members.clone(), config(&fx.token.address)));
+        let fx = Fx {
+            t: LihimTreasuryClient::new(&fx.env, &t_id),
+            members,
+            ..fx
+        };
+        WalletFx { fx, wallet, key }
+    }
+
+    /// A real auth entry for `wallet`, signed by `key` over the host's
+    /// authorization preimage. With `env.set_auths`, the host calls the
+    /// wallet's `__check_auth`; nothing is mocked.
+    fn auth_entry(
+        &self,
+        key: &SigningKey,
+        fn_name: &str,
+        args: Vec<Val>,
+    ) -> SorobanAuthorizationEntry {
+        let env = &self.fx.env;
+        let sc_address = |a: &Address| match ScVal::try_from_val(env, &a.to_val()).unwrap() {
+            ScVal::Address(addr) => addr,
+            _ => unreachable!(),
+        };
+        let invocation = SorobanAuthorizedInvocation {
+            function: SorobanAuthorizedFunction::ContractFn(InvokeContractArgs {
+                contract_address: sc_address(&self.fx.t.address),
+                function_name: fn_name.try_into().unwrap(),
+                args: args
+                    .iter()
+                    .map(|v| ScVal::try_from_val(env, &v).unwrap())
+                    .collect::<std::vec::Vec<_>>()
+                    .try_into()
+                    .unwrap(),
+            }),
+            sub_invocations: Default::default(),
+        };
+        let nonce = 7;
+        let expiration = env.ledger().sequence() + 100;
+        let preimage = HashIdPreimage::SorobanAuthorization(HashIdPreimageSorobanAuthorization {
+            network_id: xdr::Hash(env.ledger().network_id().to_array()),
+            nonce,
+            signature_expiration_ledger: expiration,
+            invocation: invocation.clone(),
+        });
+        let payload: [u8; 32] = env
+            .crypto()
+            .sha256(&soroban_sdk::Bytes::from_slice(
+                env,
+                &preimage.to_xdr(Limits::none()).unwrap(),
+            ))
+            .to_array();
+        let sig = Ed25519Signature {
+            public_key: BytesN::from_array(env, &key.verifying_key().to_bytes()),
+            signature: BytesN::from_array(env, &key.sign(&payload).to_bytes()),
+        };
+        let sig_val: Val = vec![env, sig].into_val(env);
+        SorobanAuthorizationEntry {
+            credentials: SorobanCredentials::Address(SorobanAddressCredentials {
+                address: sc_address(&self.wallet),
+                nonce,
+                signature_expiration_ledger: expiration,
+                signature: ScVal::try_from_val(env, &sig_val).unwrap(),
+            }),
+            root_invocation: invocation,
+        }
+    }
+
+    fn propose_args(&self, to: &Address) -> Vec<Val> {
+        (self.wallet.clone(), to.clone(), 10i128, self.fx.memo()).into_val(&self.fx.env)
+    }
+}
+
+#[test]
+fn contract_account_member_proposes_through_check_auth() {
+    let w = WalletFx::new();
+    let to = Address::generate(&w.fx.env);
+    let entry = w.auth_entry(&w.key, "propose", w.propose_args(&to));
+    w.fx.env.set_auths(&[entry]);
+    let id = w.fx.t.propose(&w.wallet, &to, &10, &w.fx.memo());
+    assert_eq!(w.fx.t.proposal(&id).proposer, w.wallet);
+}
+
+#[test]
+fn contract_account_member_rejects_a_foreign_signature() {
+    let w = WalletFx::new();
+    let to = Address::generate(&w.fx.env);
+    let intruder = SigningKey::from_bytes(&[9; 32]);
+    let entry = w.auth_entry(&intruder, "propose", w.propose_args(&to));
+    w.fx.env.set_auths(&[entry]);
+    assert!(w
+        .fx
+        .t
+        .try_propose(&w.wallet, &to, &10, &w.fx.memo())
+        .is_err());
+    assert_eq!(w.fx.t.try_proposal(&1), Err(Ok(Error::ProposalNotFound)));
+}

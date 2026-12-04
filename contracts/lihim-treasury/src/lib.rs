@@ -1,0 +1,364 @@
+//! LihimTreasury: shared group funds on Stellar.
+//!
+//! - A fixed member list (2–20 G or C addresses), an approval threshold M, a
+//!   cancel quorum and one Stellar Asset Contract token, all set once in the
+//!   constructor. There is no admin and no upgrade entrypoint.
+//! - Anyone can deposit the token. Members propose payments.
+//! - Tokens leave the contract only through `execute` on an approved
+//!   proposal. Nothing else calls `transfer` with the treasury as sender.
+//!
+//! Approval (sealed commit-reveal) arrives in D2; the spending cap, execution
+//! delay, cancel vote, expiry and configuration changes arrive in D3. Their
+//! settings are validated and stored now so the config never changes shape.
+//!
+//! Storage and TTL: see README.md.
+
+#![no_std]
+
+use soroban_sdk::{
+    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token,
+    Address, BytesN, Env, IntoVal, Val, Vec,
+};
+
+pub const MIN_MEMBERS: u32 = 2;
+pub const MAX_MEMBERS: u32 = 20;
+
+const DAY_IN_LEDGERS: u32 = 17_280;
+/// Entries are extended once their TTL drops below 30 days...
+pub const BUMP_THRESHOLD: u32 = 30 * DAY_IN_LEDGERS;
+/// ...back up to 120 days, so a treasury idle between proposals stays live.
+pub const BUMP_AMOUNT: u32 = 120 * DAY_IN_LEDGERS;
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum Error {
+    InvalidMemberCount = 300,
+    DuplicateMember = 301,
+    InvalidThreshold = 302,
+    InvalidCancelQuorum = 303,
+    InvalidCap = 304,
+    InvalidDuration = 305,
+    NotMember = 306,
+    InvalidAmount = 307,
+    ProposalNotFound = 308,
+    NotExecutable = 309,
+}
+
+/// Treasury settings. Durations are in seconds of ledger time.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Config {
+    /// The one Stellar Asset Contract (SEP-41) token this treasury holds.
+    pub token: Address,
+    /// M: revealed approvals needed to pass a proposal.
+    pub threshold: u32,
+    /// Cancel votes that stop an approved proposal during its delay.
+    pub cancel_quorum: u32,
+    /// Most that may be paid out per `spend_period`.
+    pub spend_cap: i128,
+    pub spend_period: u64,
+    /// How long members can commit after a proposal is created.
+    pub voting_window: u64,
+    /// How long members can reveal after the voting window closes.
+    pub reveal_window: u64,
+    /// Wait between approval and the earliest execution.
+    pub execution_delay: u64,
+    /// How long an approved proposal stays executable after its delay ends.
+    pub expiry: u64,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Payment {
+    pub recipient: Address,
+    pub amount: i128,
+}
+
+/// What a proposal does when executed. ConfigChange joins in D3.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ProposalKind {
+    Payment(Payment),
+}
+
+/// D2 adds the reveal and rejection states, D3 the delay, cancellation and
+/// expiry.
+#[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProposalStatus {
+    Voting,
+    Approved,
+    Executed,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Proposal {
+    pub id: u64,
+    pub proposer: Address,
+    pub kind: ProposalKind,
+    pub memo_hash: BytesN<32>,
+    pub created_at: u64,
+    pub voting_ends: u64,
+    pub status: ProposalStatus,
+}
+
+#[contracttype]
+#[derive(Clone)]
+enum DataKey {
+    Config,
+    Members,
+    NextProposalId,
+    Proposal(u64),
+}
+
+#[contractevent(topics = ["deposit"], data_format = "vec")]
+pub struct Deposited {
+    #[topic]
+    pub from: Address,
+    pub amount: i128,
+}
+
+#[contractevent(topics = ["proposed"], data_format = "vec")]
+pub struct Proposed {
+    #[topic]
+    pub id: u64,
+    pub proposer: Address,
+    pub recipient: Address,
+    pub amount: i128,
+    pub memo_hash: BytesN<32>,
+    pub voting_ends: u64,
+}
+
+#[contractevent(topics = ["executed"], data_format = "vec")]
+pub struct Executed {
+    #[topic]
+    pub id: u64,
+    pub recipient: Address,
+    pub amount: i128,
+}
+
+#[contract]
+pub struct LihimTreasury;
+
+#[contractimpl]
+impl LihimTreasury {
+    /// Create the treasury. Runs once, as part of deployment; the host refuses
+    /// any later call, so there is no window in which someone else could
+    /// initialize it.
+    pub fn __constructor(env: Env, members: Vec<Address>, config: Config) {
+        if let Err(e) = check_config(&members, &config) {
+            panic_with_error!(&env, e);
+        }
+        set_persistent(&env, &DataKey::Config, &config);
+        set_persistent(&env, &DataKey::Members, &members);
+        set_persistent(&env, &DataKey::NextProposalId, &1u64);
+        bump_instance(&env);
+    }
+
+    /// Move `amount` of the treasury token from `from` into the treasury.
+    /// Anyone may deposit, member or not.
+    pub fn deposit(env: Env, from: Address, amount: i128) -> Result<(), Error> {
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        from.require_auth();
+        token_client(&env).transfer(&from, env.current_contract_address(), &amount);
+        bump_core(&env);
+        Deposited { from, amount }.publish(&env);
+        Ok(())
+    }
+
+    /// A member proposes paying `amount` to `recipient`. The voting window
+    /// comes from the config. Returns the proposal id (sequential from 1).
+    pub fn propose(
+        env: Env,
+        member: Address,
+        recipient: Address,
+        amount: i128,
+        memo_hash: BytesN<32>,
+    ) -> Result<u64, Error> {
+        member.require_auth();
+        require_member(&env, &member)?;
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        let config = load_config(&env);
+        let id: u64 = env
+            .storage()
+            .persistent()
+            .get(&DataKey::NextProposalId)
+            .unwrap();
+        set_persistent(&env, &DataKey::NextProposalId, &(id + 1));
+
+        let now = env.ledger().timestamp();
+        let voting_ends = now + config.voting_window;
+        let proposal = Proposal {
+            id,
+            proposer: member.clone(),
+            kind: ProposalKind::Payment(Payment {
+                recipient: recipient.clone(),
+                amount,
+            }),
+            memo_hash: memo_hash.clone(),
+            created_at: now,
+            voting_ends,
+            status: ProposalStatus::Voting,
+        };
+        set_persistent(&env, &DataKey::Proposal(id), &proposal);
+        bump_core(&env);
+
+        Proposed {
+            id,
+            proposer: member,
+            recipient,
+            amount,
+            memo_hash,
+            voting_ends,
+        }
+        .publish(&env);
+        Ok(id)
+    }
+
+    /// Pay out an approved proposal. Anyone may call it: the group decided
+    /// when it approved the proposal, so no member signature is needed here.
+    /// This is the only place tokens leave the treasury.
+    pub fn execute(env: Env, proposal_id: u64) -> Result<(), Error> {
+        let mut proposal = load_proposal(&env, proposal_id)?;
+        if proposal.status != ProposalStatus::Approved {
+            return Err(Error::NotExecutable);
+        }
+        // Mark executed before paying so a proposal can never pay twice.
+        proposal.status = ProposalStatus::Executed;
+        set_persistent(&env, &DataKey::Proposal(proposal_id), &proposal);
+        bump_core(&env);
+
+        match proposal.kind {
+            ProposalKind::Payment(Payment { recipient, amount }) => {
+                token_client(&env).transfer(&env.current_contract_address(), &recipient, &amount);
+                Executed {
+                    id: proposal_id,
+                    recipient,
+                    amount,
+                }
+                .publish(&env);
+            }
+        }
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------
+    // Views
+    // ------------------------------------------------------------------
+
+    pub fn config(env: Env) -> Config {
+        load_config(&env)
+    }
+
+    pub fn members(env: Env) -> Vec<Address> {
+        load_members(&env)
+    }
+
+    /// The treasury's current token balance.
+    pub fn balance(env: Env) -> i128 {
+        token_client(&env).balance(&env.current_contract_address())
+    }
+
+    pub fn proposal(env: Env, proposal_id: u64) -> Result<Proposal, Error> {
+        load_proposal(&env, proposal_id)
+    }
+}
+
+/// The rules every config must meet. D3 reuses this for configuration
+/// changes, so an executed change can never leave an invalid treasury.
+pub fn check_config(members: &Vec<Address>, config: &Config) -> Result<(), Error> {
+    let n = members.len();
+    if !(MIN_MEMBERS..=MAX_MEMBERS).contains(&n) {
+        return Err(Error::InvalidMemberCount);
+    }
+    for i in 0..n {
+        let m = members.get_unchecked(i);
+        for j in (i + 1)..n {
+            if members.get_unchecked(j) == m {
+                return Err(Error::DuplicateMember);
+            }
+        }
+    }
+    if config.threshold == 0 || config.threshold > n {
+        return Err(Error::InvalidThreshold);
+    }
+    if config.cancel_quorum == 0 || config.cancel_quorum > n {
+        return Err(Error::InvalidCancelQuorum);
+    }
+    if config.spend_cap <= 0 {
+        return Err(Error::InvalidCap);
+    }
+    if [
+        config.spend_period,
+        config.voting_window,
+        config.reveal_window,
+        config.execution_delay,
+        config.expiry,
+    ]
+    .contains(&0)
+    {
+        return Err(Error::InvalidDuration);
+    }
+    Ok(())
+}
+
+fn require_member(env: &Env, addr: &Address) -> Result<(), Error> {
+    if load_members(env).contains(addr) {
+        Ok(())
+    } else {
+        Err(Error::NotMember)
+    }
+}
+
+fn load_config(env: &Env) -> Config {
+    env.storage().persistent().get(&DataKey::Config).unwrap()
+}
+
+fn load_members(env: &Env) -> Vec<Address> {
+    env.storage().persistent().get(&DataKey::Members).unwrap()
+}
+
+fn load_proposal(env: &Env, proposal_id: u64) -> Result<Proposal, Error> {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Proposal(proposal_id))
+        .ok_or(Error::ProposalNotFound)
+}
+
+fn token_client(env: &Env) -> token::Client<'_> {
+    token::Client::new(env, &load_config(env).token)
+}
+
+fn set_persistent<V: IntoVal<Env, Val>>(env: &Env, key: &DataKey, val: &V) {
+    env.storage().persistent().set(key, val);
+    bump(env, key);
+}
+
+fn bump(env: &Env, key: &DataKey) {
+    env.storage()
+        .persistent()
+        .extend_ttl(key, BUMP_THRESHOLD, BUMP_AMOUNT);
+}
+
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(BUMP_THRESHOLD, BUMP_AMOUNT);
+}
+
+/// Every state-changing call keeps the treasury-wide entries alive.
+fn bump_core(env: &Env) {
+    for key in [DataKey::Config, DataKey::Members, DataKey::NextProposalId] {
+        bump(env, &key);
+    }
+    bump_instance(env);
+}
+
+#[cfg(test)]
+mod test;
