@@ -1,0 +1,51 @@
+# Own workspace on purpose (LIH-6, option a): adding this crate to
+# contracts/Cargo.toml would change an existing file, and the Instawards SOW
+# promises a diff against ea5cc012 that only adds new directories.
+[workspace]
+resolver = "2"
+members = ["test-wallet"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+soroban-sdk = "28.0.0"
+ed25519-dalek = "2.1.1"
+
+[package]
+name = "lihim-treasury"
+description = "Group treasury: on-chain proposals, sealed approvals, spending cap and execution delay"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+ed25519-dalek = { workspace = true }
+# Registered natively in tests only; never linked into the treasury wasm.
+treasury-test-wallet = { path = "test-wallet" }
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true
+
+[profile.release-with-logs]
+inherits = "release"
+debug-assertions = true
