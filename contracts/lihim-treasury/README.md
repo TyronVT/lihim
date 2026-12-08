@@ -21,6 +21,8 @@ stellar contract build        # target/wasm32v1-none/release/lihim_treasury.wasm
 
 `test-wallet/` holds a minimal ed25519 contract account. It is used only by the tests and by the Week 1 Testnet check (`scripts/week1-check.mjs`, results in [WEEK1-CHECK.md](WEEK1-CHECK.md)).
 
+The sealed approvals were run on Testnet with `scripts/week2-check.mjs`; results are in [WEEK2-CHECK.md](WEEK2-CHECK.md). [D2-CHECKLIST.md](D2-CHECKLIST.md) maps each sealed-approval feature and refusal case to its test.
+
 ## Interface
 
 | Function | Who | What |
