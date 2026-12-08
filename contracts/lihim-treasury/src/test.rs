@@ -79,6 +79,17 @@ impl Fx {
         self.t.deposit(&donor, &amount);
     }
 
+    fn salt(&self, byte: u8) -> BytesN<32> {
+        BytesN::from_array(&self.env, &[byte; 32])
+    }
+
+    /// Member `i` commits to `approve`, with salt `[i; 32]`.
+    fn commit(&self, id: u64, i: u32, approve: bool) {
+        let m = self.member(i);
+        let c = commitment(&self.env, id, &m, approve, &self.salt(i as u8));
+        self.t.commit(&m, &id, &c);
+    }
+
     fn propose(&self, recipient: &Address, amount: i128) -> u64 {
         self.t
             .propose(&self.member(0), recipient, &amount, &self.memo())
@@ -329,6 +340,7 @@ fn member_proposes_and_event_is_emitted() {
             memo_hash: fx.memo(),
             created_at: NOW,
             voting_ends: NOW + VOTING_WINDOW,
+            commits: 0,
             status: ProposalStatus::Voting,
         }
     );
@@ -598,4 +610,137 @@ fn contract_account_member_rejects_a_foreign_signature() {
         .try_propose(&w.wallet, &to, &10, &w.fx.memo())
         .is_err());
     assert_eq!(w.fx.t.try_proposal(&1), Err(Ok(Error::ProposalNotFound)));
+}
+
+// ----------------------------------------------------------------------
+// LIH-10: sealed commitments
+// ----------------------------------------------------------------------
+
+fn unhex<const N: usize>(s: &str) -> [u8; N] {
+    core::array::from_fn(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap())
+}
+
+/// The vectors were produced with the JS Stellar SDK, so this checks the
+/// contract's preimage layout against an independent implementation.
+#[test]
+fn commitment_matches_the_published_test_vectors() {
+    let env = Env::default();
+    let file: serde_json::Value =
+        serde_json::from_str(include_str!("../test-vectors/commitment.json")).unwrap();
+    let vectors = file["vectors"].as_array().unwrap();
+    assert!(vectors.len() >= 3);
+    for v in vectors {
+        let got = commitment(
+            &env,
+            v["proposal_id"].as_str().unwrap().parse().unwrap(),
+            &Address::from_str(&env, v["member"].as_str().unwrap()),
+            v["approve"].as_bool().unwrap(),
+            &BytesN::from_array(&env, &unhex(v["salt"].as_str().unwrap())),
+        );
+        assert_eq!(
+            got.to_array(),
+            unhex::<32>(v["commitment"].as_str().unwrap()),
+            "{v}"
+        );
+    }
+}
+
+#[test]
+fn member_commits_and_only_the_count_is_visible() {
+    let fx = Fx::new();
+    let id = fx.propose(&Address::generate(&fx.env), 100);
+    assert_eq!(fx.t.vote(&id, &fx.member(1)), None);
+
+    fx.commit(id, 1, true);
+    let events = fx.env.events().all().filter_by_contract(&fx.t.address);
+    let auths = fx.env.auths();
+    let c = commitment(&fx.env, id, &fx.member(1), true, &fx.salt(1));
+
+    // The event names the member and the running count, not the choice.
+    assert_eq!(
+        events,
+        vec![
+            &fx.env,
+            (
+                fx.t.address.clone(),
+                (Symbol::new(&fx.env, "committed"), id).into_val(&fx.env),
+                Vec::<Val>::from_array(
+                    &fx.env,
+                    [fx.member(1).into_val(&fx.env), 1u32.into_val(&fx.env)]
+                )
+                .into_val(&fx.env),
+            )
+        ]
+    );
+    assert_eq!(auths.len(), 1);
+    assert_eq!(auths[0].0, fx.member(1));
+
+    fx.commit(id, 2, false);
+    assert_eq!(fx.t.proposal(&id).commits, 2);
+    // An approve and a reject read the same from outside: a commitment each.
+    assert_eq!(fx.t.vote(&id, &fx.member(1)), Some(Vote::Committed(c)));
+    assert!(matches!(
+        fx.t.vote(&id, &fx.member(2)),
+        Some(Vote::Committed(_))
+    ));
+    assert_eq!(fx.t.vote(&id, &fx.member(0)), None);
+    assert_eq!(fx.t.proposal(&id).status, ProposalStatus::Voting);
+}
+
+/// SOW refusal #2.
+#[test]
+fn non_member_cannot_commit() {
+    let fx = Fx::new();
+    let id = fx.propose(&Address::generate(&fx.env), 100);
+    let outsider = Address::generate(&fx.env);
+    let c = commitment(&fx.env, id, &outsider, true, &fx.salt(9));
+    assert_eq!(
+        fx.t.try_commit(&outsider, &id, &c),
+        Err(Ok(Error::NotMember))
+    );
+    assert_eq!(fx.t.proposal(&id).commits, 0);
+}
+
+/// SOW refusal #3. A second commit is refused even with a different choice,
+/// so a member cannot change their mind after seeing others commit.
+#[test]
+fn member_cannot_commit_twice() {
+    let fx = Fx::new();
+    let id = fx.propose(&Address::generate(&fx.env), 100);
+    fx.commit(id, 0, true);
+    let first = fx.t.vote(&id, &fx.member(0));
+    let other = commitment(&fx.env, id, &fx.member(0), false, &fx.salt(8));
+    assert_eq!(
+        fx.t.try_commit(&fx.member(0), &id, &other),
+        Err(Ok(Error::AlreadyCommitted))
+    );
+    assert_eq!(fx.t.proposal(&id).commits, 1);
+    assert_eq!(fx.t.vote(&id, &fx.member(0)), first);
+}
+
+/// SOW refusal #4. The last second of the window is open; the second it
+/// closes is not.
+#[test]
+fn commit_after_the_window_is_refused() {
+    let fx = Fx::new();
+    let id = fx.propose(&Address::generate(&fx.env), 100);
+    fx.env.ledger().set_timestamp(NOW + VOTING_WINDOW - 1);
+    fx.commit(id, 0, true);
+    fx.env.ledger().set_timestamp(NOW + VOTING_WINDOW);
+    let c = commitment(&fx.env, id, &fx.member(1), true, &fx.salt(1));
+    assert_eq!(
+        fx.t.try_commit(&fx.member(1), &id, &c),
+        Err(Ok(Error::VotingClosed))
+    );
+    assert_eq!(fx.t.proposal(&id).commits, 1);
+}
+
+#[test]
+fn commit_on_an_unknown_proposal_is_refused() {
+    let fx = Fx::new();
+    let c = fx.salt(1);
+    assert_eq!(
+        fx.t.try_commit(&fx.member(0), &42, &c),
+        Err(Ok(Error::ProposalNotFound))
+    );
 }

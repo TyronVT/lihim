@@ -33,6 +33,8 @@ soroban-sdk = { workspace = true }
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
 ed25519-dalek = { workspace = true }
+# Loads test-vectors/commitment.json; already in the lockfile through the SDK.
+serde_json = "1"
 # Registered natively in tests only; never linked into the treasury wasm.
 treasury-test-wallet = { path = "test-wallet" }
 

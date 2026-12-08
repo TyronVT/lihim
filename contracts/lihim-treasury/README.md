@@ -28,8 +28,10 @@ stellar contract build        # target/wasm32v1-none/release/lihim_treasury.wasm
 | `__constructor(members, config)` | deployer, once | Validates and stores the treasury. The host refuses any later call. |
 | `deposit(from, amount)` | anyone, signed by `from` | Moves `amount` of the token into the treasury. Emits `deposit`. |
 | `propose(member, recipient, amount, memo_hash)` | member, signed | Creates a payment proposal. The voting window comes from the config. Returns the id (1, 2, …). Emits `proposed`. |
+| `commit(member, proposal_id, commitment)` | member, signed | Stores the member's sealed vote while the voting window is open. One per member per proposal. Emits `committed` with the member and the running count, never the choice. |
 | `execute(proposal_id)` | anyone, no signature | Pays an approved proposal once. Emits `executed`. |
-| `config()`, `members()`, `balance()`, `proposal(id)` | anyone | Reads. |
+| `config()`, `members()`, `balance()`, `proposal(id)` | anyone | Reads. `proposal(id).commits` is the number of commitments so far. |
+| `vote(proposal_id, member)` | anyone | The member's vote on a proposal, or nothing if they have not committed. |
 
 `create` rejects:
 
@@ -42,6 +44,37 @@ stellar contract build        # target/wasm32v1-none/release/lihim_treasury.wasm
 | Cap ≤ 0 | `InvalidCap` (304) |
 | Any duration = 0 | `InvalidDuration` (305) |
 
+## Sealed approvals
+
+Sealed, not anonymous: who committed is public the whole time. What stays hidden while the window is open is each member's choice.
+
+### Commitment
+
+The member computes the commitment off-chain and keeps the salt:
+
+```text
+commitment = sha256( proposal_id || member || choice || salt )
+
+proposal_id   8 bytes, u64 big-endian
+member        ScVal::Address XDR: 44 bytes for a G account, 40 for a contract account
+choice        1 byte: 01 approve, 00 reject
+salt          32 bytes
+```
+
+`member` is `new Address(member).toScVal().toXDR()` in the JS SDK and `member.to_xdr(&env)` in Rust. Because the member is part of the preimage, copying another member's commitment is useless: it can never be revealed under a different address.
+
+There are only two choices, so the salt is the only thing that hides the vote. It must be 32 fresh random bytes for every commitment, and never reused.
+
+Test vectors (inputs, preimage and expected hash) are in [`test-vectors/commitment.json`](test-vectors/commitment.json). They were produced with the JS Stellar SDK, and `commitment_matches_the_published_test_vectors` checks the contract against them.
+
+### Refusals
+
+| Condition | Error |
+|---|---|
+| Caller is not a member | `NotMember` (306) |
+| Member already committed on this proposal | `AlreadyCommitted` (310) |
+| Commit at or after `voting_ends` | `VotingClosed` (311) |
+
 ## Storage layout
 
 All state is in persistent storage.
@@ -51,8 +84,8 @@ All state is in persistent storage.
 | `Config` | `Config`: token, threshold, cancel quorum, cap and period, voting/reveal windows, delay, expiry | constructor (D3: executed config changes) |
 | `Members` | `Vec<Address>` | constructor (D3: executed config changes) |
 | `NextProposalId` | `u64` | constructor, `propose` |
-| `Proposal(id)` | `Proposal` | `propose`, `execute` (D2/D3: status changes) |
-| `Commitment(id, member)` | sealed commitment (D2) | `commit` |
+| `Proposal(id)` | `Proposal`, including the commit count | `propose`, `commit`, `execute` (D3: status changes) |
+| `Vote(id, member)` | the member's sealed commitment | `commit` |
 | `Payout(period)` | total paid in a spend period (D3) | `execute` |
 
 ## TTL strategy
@@ -60,7 +93,7 @@ All state is in persistent storage.
 Persistent entries are archived when their TTL runs out. The contract keeps them alive in two ways:
 
 - **On every write**, the written entry is extended. If its TTL is below 30 days (518,400 ledgers), it goes back up to 120 days (2,073,600 ledgers).
-- **On every state-changing call** (constructor, `deposit`, `propose`, `execute`), `Config`, `Members`, `NextProposalId` and the contract instance (which includes the wasm code) get the same extension.
+- **On every state-changing call** (constructor, `deposit`, `propose`, `commit`, `execute`), `Config`, `Members`, `NextProposalId` and the contract instance (which includes the wasm code) get the same extension.
 
 As a result, the treasury-wide entries always have at least 30 days left after the last state-changing call. Each proposal has at least 30 days left after it was last written. Reads do not extend anything, because simulated reads are never committed.
 
