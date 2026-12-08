@@ -1,0 +1,37 @@
+{
+  "layout": "sha256( proposal_id: u64 big-endian, 8 bytes || member: ScVal::Address XDR, 44 bytes for a G account, 40 for a contract || choice: 1 byte, 01 approve, 00 reject || salt: 32 bytes )",
+  "vectors": [
+    {
+      "proposal_id": "1",
+      "member": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+      "approve": true,
+      "salt": "1111111111111111111111111111111111111111111111111111111111111111",
+      "preimage": "00000000000000010000001200000000000000008a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c011111111111111111111111111111111111111111111111111111111111111111",
+      "commitment": "f19473002247d747669cee907d8513dc68bd3fc3d9a518138d6a87007c96a48f"
+    },
+    {
+      "proposal_id": "1",
+      "member": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+      "approve": false,
+      "salt": "1111111111111111111111111111111111111111111111111111111111111111",
+      "preimage": "00000000000000010000001200000000000000008a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c001111111111111111111111111111111111111111111111111111111111111111",
+      "commitment": "95ccd06882d7f24b3e190ebf6c004dacacec8d0d70b4844eee6eae798fe1ac3e"
+    },
+    {
+      "proposal_id": "2",
+      "member": "CABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGCK3",
+      "approve": true,
+      "salt": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "preimage": "00000000000000020000001200000001030303030303030303030303030303030303030303030303030303030303030301000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "commitment": "9a9b703f0ed50aa86630988da78fb28dbeb11f9b2145132b1197236bcc8ce9aa"
+    },
+    {
+      "proposal_id": "18446744073709551615",
+      "member": "GCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZI55U",
+      "approve": false,
+      "salt": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "preimage": "ffffffffffffffff0000001200000000000000008139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b39400ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "commitment": "cea1236a28d49b8c7f0810400df9bf3db287ffd9dad24253d49c30246eaaf002"
+    }
+  ]
+}

@@ -7,9 +7,17 @@
 //! - Tokens leave the contract only through `execute` on an approved
 //!   proposal. Nothing else calls `transfer` with the treasury as sender.
 //!
-//! Approval (sealed commit-reveal) arrives in D2; the spending cap, execution
-//! delay, cancel vote, expiry and configuration changes arrive in D3. Their
-//! settings are validated and stored now so the config never changes shape.
+//! - Approval is sealed: while a proposal's voting window is open, each
+//!   member commits `sha256(proposal_id, member, choice, salt)` and only the
+//!   number of commitments is visible (see `commitment` for the byte layout).
+//!   After the window closes, members reveal their choice and salt; the
+//!   contract checks each reveal against its commitment and counts it once.
+//!   A proposal is approved only when M approvals have been revealed. A
+//!   commitment that is never revealed is an abstention.
+//!
+//! The spending cap, execution delay, cancel vote, expiry and configuration
+//! changes arrive in D3. Their settings are validated and stored now so the
+//! config never changes shape.
 //!
 //! Storage and TTL: see README.md.
 
@@ -17,7 +25,7 @@
 
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token,
-    Address, BytesN, Env, IntoVal, Val, Vec,
+    xdr::ToXdr, Address, Bytes, BytesN, Env, IntoVal, Val, Vec,
 };
 
 pub const MIN_MEMBERS: u32 = 2;
@@ -43,6 +51,13 @@ pub enum Error {
     InvalidAmount = 307,
     ProposalNotFound = 308,
     NotExecutable = 309,
+    AlreadyCommitted = 310,
+    VotingClosed = 311,
+    RevealNotOpen = 312,
+    RevealClosed = 313,
+    NotCommitted = 314,
+    AlreadyRevealed = 315,
+    CommitmentMismatch = 316,
 }
 
 /// Treasury settings. Durations are in seconds of ledger time.
@@ -82,13 +97,19 @@ pub enum ProposalKind {
     Payment(Payment),
 }
 
-/// D2 adds the reveal and rejection states, D3 the delay, cancellation and
-/// expiry.
+/// Voting and Revealing follow the clock; the rest are final outcomes. See
+/// `status_at`. D3 adds the delay, cancellation and expiry.
 #[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProposalStatus {
+    /// Members may commit.
     Voting,
+    /// Voting has closed; members may reveal and the outcome is still open.
+    Revealing,
+    /// At least `threshold` approvals were revealed.
     Approved,
+    /// `threshold` approvals were not, or can no longer be, revealed.
+    Rejected,
     Executed,
 }
 
@@ -99,9 +120,29 @@ pub struct Proposal {
     pub proposer: Address,
     pub kind: ProposalKind,
     pub memo_hash: BytesN<32>,
+    /// M: revealed approvals this proposal needs. Fixed when it is created.
+    pub threshold: u32,
     pub created_at: u64,
+    /// Commits are accepted before this time, reveals from it.
     pub voting_ends: u64,
+    /// Reveals are accepted before this time. Fixed when the proposal is
+    /// created, so a later config change cannot move its deadline.
+    pub reveal_ends: u64,
+    /// How many members have committed. Their choices stay sealed.
+    pub commits: u32,
+    /// Revealed approvals and rejections. Both are 0 until reveals open.
+    pub approvals: u32,
+    pub rejections: u32,
     pub status: ProposalStatus,
+}
+
+/// A member's vote on one proposal. The commitment hides the choice; the
+/// reveal replaces it with the choice (`true` is approve), public on purpose.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Vote {
+    Committed(BytesN<32>),
+    Revealed(bool),
 }
 
 #[contracttype]
@@ -111,6 +152,7 @@ enum DataKey {
     Members,
     NextProposalId,
     Proposal(u64),
+    Vote(u64, Address),
 }
 
 #[contractevent(topics = ["deposit"], data_format = "vec")]
@@ -129,6 +171,32 @@ pub struct Proposed {
     pub amount: i128,
     pub memo_hash: BytesN<32>,
     pub voting_ends: u64,
+}
+
+/// Carries who committed, never the choice.
+#[contractevent(topics = ["committed"], data_format = "vec")]
+pub struct Committed {
+    #[topic]
+    pub id: u64,
+    pub member: Address,
+    pub commits: u32,
+}
+
+/// Carries the member and their choice: revealed votes are public.
+#[contractevent(topics = ["revealed"], data_format = "vec")]
+pub struct Revealed {
+    #[topic]
+    pub id: u64,
+    pub member: Address,
+    pub approve: bool,
+}
+
+/// Published by the reveal that brings the approvals up to the threshold.
+#[contractevent(topics = ["approved"], data_format = "vec")]
+pub struct Approved {
+    #[topic]
+    pub id: u64,
+    pub approvals: u32,
 }
 
 #[contractevent(topics = ["executed"], data_format = "vec")]
@@ -202,8 +270,13 @@ impl LihimTreasury {
                 amount,
             }),
             memo_hash: memo_hash.clone(),
+            threshold: config.threshold,
             created_at: now,
             voting_ends,
+            reveal_ends: voting_ends + config.reveal_window,
+            commits: 0,
+            approvals: 0,
+            rejections: 0,
             status: ProposalStatus::Voting,
         };
         set_persistent(&env, &DataKey::Proposal(id), &proposal);
@@ -219,6 +292,98 @@ impl LihimTreasury {
         }
         .publish(&env);
         Ok(id)
+    }
+
+    /// A member seals their vote on a proposal: `commitment` is
+    /// `commitment(proposal_id, member, approve, salt)`, computed off-chain
+    /// with a fresh random salt the member keeps until the reveal. One per
+    /// member per proposal, only while the voting window is open.
+    pub fn commit(
+        env: Env,
+        member: Address,
+        proposal_id: u64,
+        commitment: BytesN<32>,
+    ) -> Result<(), Error> {
+        member.require_auth();
+        require_member(&env, &member)?;
+        let mut proposal = load_proposal(&env, proposal_id)?;
+        if env.ledger().timestamp() >= proposal.voting_ends {
+            return Err(Error::VotingClosed);
+        }
+        let key = DataKey::Vote(proposal_id, member.clone());
+        if env.storage().persistent().has(&key) {
+            return Err(Error::AlreadyCommitted);
+        }
+        set_persistent(&env, &key, &Vote::Committed(commitment));
+        proposal.commits += 1;
+        set_persistent(&env, &DataKey::Proposal(proposal_id), &proposal);
+        bump_core(&env);
+
+        Committed {
+            id: proposal_id,
+            member,
+            commits: proposal.commits,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// A member opens their sealed vote with the choice and salt they
+    /// committed to. Accepted from the moment voting closes until the reveal
+    /// deadline, once per member. The reveal that brings the approvals up to
+    /// the threshold approves the proposal.
+    pub fn reveal(
+        env: Env,
+        member: Address,
+        proposal_id: u64,
+        approve: bool,
+        salt: BytesN<32>,
+    ) -> Result<(), Error> {
+        member.require_auth();
+        require_member(&env, &member)?;
+        let mut proposal = load_proposal(&env, proposal_id)?;
+        let now = env.ledger().timestamp();
+        if now < proposal.voting_ends {
+            return Err(Error::RevealNotOpen);
+        }
+        if now >= proposal.reveal_ends {
+            return Err(Error::RevealClosed);
+        }
+        let key = DataKey::Vote(proposal_id, member.clone());
+        match env.storage().persistent().get(&key) {
+            None => return Err(Error::NotCommitted),
+            Some(Vote::Revealed(_)) => return Err(Error::AlreadyRevealed),
+            Some(Vote::Committed(c)) => {
+                if c != commitment(&env, proposal_id, &member, approve, &salt) {
+                    return Err(Error::CommitmentMismatch);
+                }
+            }
+        }
+        set_persistent(&env, &key, &Vote::Revealed(approve));
+        if approve {
+            proposal.approvals += 1;
+        } else {
+            proposal.rejections += 1;
+        }
+        let before = proposal.status;
+        proposal.status = status_at(&proposal, now);
+        set_persistent(&env, &DataKey::Proposal(proposal_id), &proposal);
+        bump_core(&env);
+
+        Revealed {
+            id: proposal_id,
+            member,
+            approve,
+        }
+        .publish(&env);
+        if proposal.status == ProposalStatus::Approved && before != ProposalStatus::Approved {
+            Approved {
+                id: proposal_id,
+                approvals: proposal.approvals,
+            }
+            .publish(&env);
+        }
+        Ok(())
     }
 
     /// Pay out an approved proposal. Anyone may call it: the group decided
@@ -265,9 +430,43 @@ impl LihimTreasury {
         token_client(&env).balance(&env.current_contract_address())
     }
 
+    /// The proposal with its status as of the current ledger time.
     pub fn proposal(env: Env, proposal_id: u64) -> Result<Proposal, Error> {
         load_proposal(&env, proposal_id)
     }
+
+    /// `member`'s vote on a proposal, or `None` if they have not committed.
+    /// It shows the choice only once the member has revealed it.
+    pub fn vote(env: Env, proposal_id: u64, member: Address) -> Option<Vote> {
+        env.storage()
+            .persistent()
+            .get(&DataKey::Vote(proposal_id, member))
+    }
+}
+
+/// The sealed-vote commitment: sha256 over
+///
+/// ```text
+/// proposal_id   8 bytes, u64 big-endian
+/// member        ScVal::Address XDR: 44 bytes for a G account, 40 for a contract
+/// choice        1 byte: 01 approve, 00 reject
+/// salt          32 bytes
+/// ```
+///
+/// Binding the member stops one member replaying another's commitment. Test
+/// vectors: `test-vectors/commitment.json`.
+pub fn commitment(
+    env: &Env,
+    proposal_id: u64,
+    member: &Address,
+    approve: bool,
+    salt: &BytesN<32>,
+) -> BytesN<32> {
+    let mut preimage = Bytes::from_array(env, &proposal_id.to_be_bytes());
+    preimage.append(&member.clone().to_xdr(env));
+    preimage.push_back(approve as u8);
+    preimage.append(&salt.clone().into());
+    env.crypto().sha256(&preimage).to_bytes()
 }
 
 /// The rules every config must meet. D3 reuses this for configuration
@@ -324,11 +523,37 @@ fn load_members(env: &Env) -> Vec<Address> {
     env.storage().persistent().get(&DataKey::Members).unwrap()
 }
 
+/// Settlement is lazy: nobody has to call anything when a window closes.
+/// Every load resolves the status for the current ledger time.
 fn load_proposal(env: &Env, proposal_id: u64) -> Result<Proposal, Error> {
-    env.storage()
+    let mut proposal: Proposal = env
+        .storage()
         .persistent()
         .get(&DataKey::Proposal(proposal_id))
-        .ok_or(Error::ProposalNotFound)
+        .ok_or(Error::ProposalNotFound)?;
+    proposal.status = status_at(&proposal, env.ledger().timestamp());
+    Ok(proposal)
+}
+
+/// A proposal's status at `now`, from its stored status, counts and windows.
+/// It is a pure function of those, so every caller gets the same answer.
+/// Outcomes are final: once Approved, Rejected or Executed, nothing here
+/// changes it.
+pub fn status_at(p: &Proposal, now: u64) -> ProposalStatus {
+    if !matches!(p.status, ProposalStatus::Voting | ProposalStatus::Revealing) {
+        p.status
+    } else if p.approvals >= p.threshold {
+        ProposalStatus::Approved
+    } else if now < p.voting_ends {
+        ProposalStatus::Voting
+    } else if now >= p.reveal_ends || p.commits - p.rejections < p.threshold {
+        // Past the deadline every unrevealed commitment is an abstention.
+        // Before it, the commitments not yet revealed as rejections are the
+        // only approvals still possible; too few of them decides it early.
+        ProposalStatus::Rejected
+    } else {
+        ProposalStatus::Revealing
+    }
 }
 
 fn token_client(env: &Env) -> token::Client<'_> {
