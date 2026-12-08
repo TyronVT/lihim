@@ -2,7 +2,7 @@
 
 A Soroban contract for shared group funds. A group of 2–20 members, which can be G accounts or contract accounts (C addresses), holds one Stellar Asset Contract token. Members propose payments, and tokens leave the contract only through `execute` on an approved proposal. The contract has no admin and no upgrade entrypoint.
 
-Status: D1 (treasury core). The sealed commit-reveal approvals arrive in D2. The spending cap, execution delay, cancel vote, expiry and configuration changes arrive in D3. Their settings are already validated and stored at creation.
+Status: D1 (treasury core) and D2 (sealed commit-reveal approvals). The spending cap, execution delay, cancel vote, expiry and configuration changes arrive in D3. Their settings are already validated and stored at creation, so until D3 an approved proposal can be executed straight away.
 
 Testnet only, test tokens only. This contract is not audited and not production-ready.
 
@@ -21,7 +21,7 @@ stellar contract build        # target/wasm32v1-none/release/lihim_treasury.wasm
 
 `test-wallet/` holds a minimal ed25519 contract account. It is used only by the tests and by the Week 1 Testnet check (`scripts/week1-check.mjs`, results in [WEEK1-CHECK.md](WEEK1-CHECK.md)).
 
-## Interface (D1)
+## Interface
 
 | Function | Who | What |
 |---|---|---|
@@ -29,9 +29,9 @@ stellar contract build        # target/wasm32v1-none/release/lihim_treasury.wasm
 | `deposit(from, amount)` | anyone, signed by `from` | Moves `amount` of the token into the treasury. Emits `deposit`. |
 | `propose(member, recipient, amount, memo_hash)` | member, signed | Creates a payment proposal. The voting window comes from the config. Returns the id (1, 2, …). Emits `proposed`. |
 | `commit(member, proposal_id, commitment)` | member, signed | Stores the member's sealed vote while the voting window is open. One per member per proposal. Emits `committed` with the member and the running count, never the choice. |
-| `reveal(member, proposal_id, approve, salt)` | member, signed | Opens the member's sealed vote from `voting_ends` until `reveal_ends`. The contract recomputes the commitment and counts the choice once. Emits `revealed` with the member and the choice. |
+| `reveal(member, proposal_id, approve, salt)` | member, signed | Opens the member's sealed vote from `voting_ends` until `reveal_ends`. The contract recomputes the commitment and counts the choice once. Emits `revealed` with the member and the choice, and `approved` when this reveal brings the approvals up to M. |
 | `execute(proposal_id)` | anyone, no signature | Pays an approved proposal once. Emits `executed`. |
-| `config()`, `members()`, `balance()`, `proposal(id)` | anyone | Reads. `proposal(id)` carries `commits`, and the `approvals` and `rejections` revealed so far. |
+| `config()`, `members()`, `balance()`, `proposal(id)` | anyone | Reads. `proposal(id)` carries `commits`, the `approvals` and `rejections` revealed so far, and the status as of the current ledger time. |
 | `vote(proposal_id, member)` | anyone | Nothing if the member has not committed, `Committed(hash)` while sealed, `Revealed(choice)` after their reveal. |
 
 `create` rejects:
@@ -54,7 +54,24 @@ Sealed, not anonymous: who committed is public the whole time. What stays hidden
 | Voting | `created_at` ≤ now < `voting_ends` | `commit` |
 | Reveal | `voting_ends` ≤ now < `reveal_ends` | `reveal` |
 
-`voting_ends` is `created_at + voting_window` and `reveal_ends` is `voting_ends + reveal_window`. Both are fixed on the proposal when it is created.
+`voting_ends` is `created_at + voting_window` and `reveal_ends` is `voting_ends + reveal_window`. Both are fixed on the proposal when it is created, and so is its threshold M.
+
+### Outcome
+
+| Status | Meaning |
+|---|---|
+| `Voting` | The voting window is open. |
+| `Revealing` | Voting has closed and the outcome is still open. |
+| `Approved` | At least M approvals were revealed. Only this status can be executed. |
+| `Rejected` | M approvals were not revealed by `reveal_ends`, or can no longer be reached. |
+| `Executed` | Paid. |
+
+- A commitment that is never revealed is an abstention. It counts for nothing, whatever the member chose.
+- The proposal is approved by the reveal that brings the approvals up to M. It does not wait for the deadline.
+- It is rejected at `reveal_ends` if it has fewer than M approvals. It is rejected earlier, from `voting_ends` on, once the commitments not yet revealed as rejections are fewer than M, because M approvals have become impossible. A proposal with fewer than M commitments is therefore rejected the moment voting closes.
+- An outcome is final. Members can still reveal after it, until `reveal_ends`, so their votes go on the record. The counts change and the outcome does not.
+
+**Settlement is lazy.** There is no `settle` call and nobody has to send a transaction when a window closes. The status is a pure function (`status_at`) of the proposal's stored counts, its windows and the ledger time. It is resolved on every read and every write, so `proposal(id)` and `execute` always agree. One consequence: a rejection by timeout has no event, because no transaction marks it. Read the status from `proposal(id)`.
 
 ### Commitment
 

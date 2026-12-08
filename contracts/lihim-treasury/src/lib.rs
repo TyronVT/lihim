@@ -12,6 +12,8 @@
 //!   number of commitments is visible (see `commitment` for the byte layout).
 //!   After the window closes, members reveal their choice and salt; the
 //!   contract checks each reveal against its commitment and counts it once.
+//!   A proposal is approved only when M approvals have been revealed. A
+//!   commitment that is never revealed is an abstention.
 //!
 //! The spending cap, execution delay, cancel vote, expiry and configuration
 //! changes arrive in D3. Their settings are validated and stored now so the
@@ -95,13 +97,19 @@ pub enum ProposalKind {
     Payment(Payment),
 }
 
-/// D2 adds the reveal and rejection states, D3 the delay, cancellation and
-/// expiry.
+/// Voting and Revealing follow the clock; the rest are final outcomes. See
+/// `status_at`. D3 adds the delay, cancellation and expiry.
 #[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProposalStatus {
+    /// Members may commit.
     Voting,
+    /// Voting has closed; members may reveal and the outcome is still open.
+    Revealing,
+    /// At least `threshold` approvals were revealed.
     Approved,
+    /// `threshold` approvals were not, or can no longer be, revealed.
+    Rejected,
     Executed,
 }
 
@@ -112,6 +120,8 @@ pub struct Proposal {
     pub proposer: Address,
     pub kind: ProposalKind,
     pub memo_hash: BytesN<32>,
+    /// M: revealed approvals this proposal needs. Fixed when it is created.
+    pub threshold: u32,
     pub created_at: u64,
     /// Commits are accepted before this time, reveals from it.
     pub voting_ends: u64,
@@ -179,6 +189,14 @@ pub struct Revealed {
     pub id: u64,
     pub member: Address,
     pub approve: bool,
+}
+
+/// Published by the reveal that brings the approvals up to the threshold.
+#[contractevent(topics = ["approved"], data_format = "vec")]
+pub struct Approved {
+    #[topic]
+    pub id: u64,
+    pub approvals: u32,
 }
 
 #[contractevent(topics = ["executed"], data_format = "vec")]
@@ -252,6 +270,7 @@ impl LihimTreasury {
                 amount,
             }),
             memo_hash: memo_hash.clone(),
+            threshold: config.threshold,
             created_at: now,
             voting_ends,
             reveal_ends: voting_ends + config.reveal_window,
@@ -311,7 +330,8 @@ impl LihimTreasury {
 
     /// A member opens their sealed vote with the choice and salt they
     /// committed to. Accepted from the moment voting closes until the reveal
-    /// deadline, once per member.
+    /// deadline, once per member. The reveal that brings the approvals up to
+    /// the threshold approves the proposal.
     pub fn reveal(
         env: Env,
         member: Address,
@@ -345,6 +365,8 @@ impl LihimTreasury {
         } else {
             proposal.rejections += 1;
         }
+        let before = proposal.status;
+        proposal.status = status_at(&proposal, now);
         set_persistent(&env, &DataKey::Proposal(proposal_id), &proposal);
         bump_core(&env);
 
@@ -354,6 +376,13 @@ impl LihimTreasury {
             approve,
         }
         .publish(&env);
+        if proposal.status == ProposalStatus::Approved && before != ProposalStatus::Approved {
+            Approved {
+                id: proposal_id,
+                approvals: proposal.approvals,
+            }
+            .publish(&env);
+        }
         Ok(())
     }
 
@@ -401,6 +430,7 @@ impl LihimTreasury {
         token_client(&env).balance(&env.current_contract_address())
     }
 
+    /// The proposal with its status as of the current ledger time.
     pub fn proposal(env: Env, proposal_id: u64) -> Result<Proposal, Error> {
         load_proposal(&env, proposal_id)
     }
@@ -493,11 +523,37 @@ fn load_members(env: &Env) -> Vec<Address> {
     env.storage().persistent().get(&DataKey::Members).unwrap()
 }
 
+/// Settlement is lazy: nobody has to call anything when a window closes.
+/// Every load resolves the status for the current ledger time.
 fn load_proposal(env: &Env, proposal_id: u64) -> Result<Proposal, Error> {
-    env.storage()
+    let mut proposal: Proposal = env
+        .storage()
         .persistent()
         .get(&DataKey::Proposal(proposal_id))
-        .ok_or(Error::ProposalNotFound)
+        .ok_or(Error::ProposalNotFound)?;
+    proposal.status = status_at(&proposal, env.ledger().timestamp());
+    Ok(proposal)
+}
+
+/// A proposal's status at `now`, from its stored status, counts and windows.
+/// It is a pure function of those, so every caller gets the same answer.
+/// Outcomes are final: once Approved, Rejected or Executed, nothing here
+/// changes it.
+pub fn status_at(p: &Proposal, now: u64) -> ProposalStatus {
+    if !matches!(p.status, ProposalStatus::Voting | ProposalStatus::Revealing) {
+        p.status
+    } else if p.approvals >= p.threshold {
+        ProposalStatus::Approved
+    } else if now < p.voting_ends {
+        ProposalStatus::Voting
+    } else if now >= p.reveal_ends || p.commits - p.rejections < p.threshold {
+        // Past the deadline every unrevealed commitment is an abstention.
+        // Before it, the commitments not yet revealed as rejections are the
+        // only approvals still possible; too few of them decides it early.
+        ProposalStatus::Rejected
+    } else {
+        ProposalStatus::Revealing
+    }
 }
 
 fn token_client(env: &Env) -> token::Client<'_> {
