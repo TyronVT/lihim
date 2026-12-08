@@ -29,9 +29,10 @@ stellar contract build        # target/wasm32v1-none/release/lihim_treasury.wasm
 | `deposit(from, amount)` | anyone, signed by `from` | Moves `amount` of the token into the treasury. Emits `deposit`. |
 | `propose(member, recipient, amount, memo_hash)` | member, signed | Creates a payment proposal. The voting window comes from the config. Returns the id (1, 2, …). Emits `proposed`. |
 | `commit(member, proposal_id, commitment)` | member, signed | Stores the member's sealed vote while the voting window is open. One per member per proposal. Emits `committed` with the member and the running count, never the choice. |
+| `reveal(member, proposal_id, approve, salt)` | member, signed | Opens the member's sealed vote from `voting_ends` until `reveal_ends`. The contract recomputes the commitment and counts the choice once. Emits `revealed` with the member and the choice. |
 | `execute(proposal_id)` | anyone, no signature | Pays an approved proposal once. Emits `executed`. |
-| `config()`, `members()`, `balance()`, `proposal(id)` | anyone | Reads. `proposal(id).commits` is the number of commitments so far. |
-| `vote(proposal_id, member)` | anyone | The member's vote on a proposal, or nothing if they have not committed. |
+| `config()`, `members()`, `balance()`, `proposal(id)` | anyone | Reads. `proposal(id)` carries `commits`, and the `approvals` and `rejections` revealed so far. |
+| `vote(proposal_id, member)` | anyone | Nothing if the member has not committed, `Committed(hash)` while sealed, `Revealed(choice)` after their reveal. |
 
 `create` rejects:
 
@@ -46,7 +47,14 @@ stellar contract build        # target/wasm32v1-none/release/lihim_treasury.wasm
 
 ## Sealed approvals
 
-Sealed, not anonymous: who committed is public the whole time. What stays hidden while the window is open is each member's choice.
+Sealed, not anonymous: who committed is public the whole time. What stays hidden while the window is open is each member's choice. After the reveal, each member's choice is public and tied to their address, on purpose, so spending decisions stay accountable.
+
+| Phase | When (ledger time) | Accepted |
+|---|---|---|
+| Voting | `created_at` ≤ now < `voting_ends` | `commit` |
+| Reveal | `voting_ends` ≤ now < `reveal_ends` | `reveal` |
+
+`voting_ends` is `created_at + voting_window` and `reveal_ends` is `voting_ends + reveal_window`. Both are fixed on the proposal when it is created.
 
 ### Commitment
 
@@ -74,6 +82,13 @@ Test vectors (inputs, preimage and expected hash) are in [`test-vectors/commitme
 | Caller is not a member | `NotMember` (306) |
 | Member already committed on this proposal | `AlreadyCommitted` (310) |
 | Commit at or after `voting_ends` | `VotingClosed` (311) |
+| Reveal before `voting_ends` | `RevealNotOpen` (312) |
+| Reveal at or after `reveal_ends` | `RevealClosed` (313) |
+| Reveal by a member who never committed | `NotCommitted` (314) |
+| Second reveal by the same member | `AlreadyRevealed` (315) |
+| Reveal whose choice or salt does not hash to the stored commitment | `CommitmentMismatch` (316) |
+
+A refused reveal changes nothing, so a member who mistypes their salt can try again until the deadline. A member who loses their salt cannot reveal.
 
 ## Storage layout
 
@@ -84,8 +99,8 @@ All state is in persistent storage.
 | `Config` | `Config`: token, threshold, cancel quorum, cap and period, voting/reveal windows, delay, expiry | constructor (D3: executed config changes) |
 | `Members` | `Vec<Address>` | constructor (D3: executed config changes) |
 | `NextProposalId` | `u64` | constructor, `propose` |
-| `Proposal(id)` | `Proposal`, including the commit count | `propose`, `commit`, `execute` (D3: status changes) |
-| `Vote(id, member)` | the member's sealed commitment | `commit` |
+| `Proposal(id)` | `Proposal`, including the commit, approval and rejection counts | `propose`, `commit`, `reveal`, `execute` (D3: status changes) |
+| `Vote(id, member)` | the member's sealed commitment, then their revealed choice | `commit`, `reveal` |
 | `Payout(period)` | total paid in a spend period (D3) | `execute` |
 
 ## TTL strategy
@@ -93,7 +108,7 @@ All state is in persistent storage.
 Persistent entries are archived when their TTL runs out. The contract keeps them alive in two ways:
 
 - **On every write**, the written entry is extended. If its TTL is below 30 days (518,400 ledgers), it goes back up to 120 days (2,073,600 ledgers).
-- **On every state-changing call** (constructor, `deposit`, `propose`, `commit`, `execute`), `Config`, `Members`, `NextProposalId` and the contract instance (which includes the wasm code) get the same extension.
+- **On every state-changing call** (constructor, `deposit`, `propose`, `commit`, `reveal`, `execute`), `Config`, `Members`, `NextProposalId` and the contract instance (which includes the wasm code) get the same extension.
 
 As a result, the treasury-wide entries always have at least 30 days left after the last state-changing call. Each proposal has at least 30 days left after it was last written. Reads do not extend anything, because simulated reads are never committed.
 

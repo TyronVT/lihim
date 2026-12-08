@@ -17,6 +17,9 @@ use treasury_test_wallet::{Ed25519Signature, TestWallet};
 
 const NOW: u64 = 1_000_000;
 const VOTING_WINDOW: u64 = 3_600;
+const REVEAL_WINDOW: u64 = 1_800;
+const VOTING_ENDS: u64 = NOW + VOTING_WINDOW;
+const REVEAL_ENDS: u64 = VOTING_ENDS + REVEAL_WINDOW;
 
 fn config(token: &Address) -> Config {
     Config {
@@ -26,7 +29,7 @@ fn config(token: &Address) -> Config {
         spend_cap: 1_000,
         spend_period: 7 * 86_400,
         voting_window: VOTING_WINDOW,
-        reveal_window: 3_600,
+        reveal_window: REVEAL_WINDOW,
         execution_delay: 86_400,
         expiry: 7 * 86_400,
     }
@@ -88,6 +91,16 @@ impl Fx {
         let m = self.member(i);
         let c = commitment(&self.env, id, &m, approve, &self.salt(i as u8));
         self.t.commit(&m, &id, &c);
+    }
+
+    /// Member `i` reveals `approve` with the salt `commit` used.
+    fn reveal(&self, id: u64, i: u32, approve: bool) {
+        self.t
+            .reveal(&self.member(i), &id, &approve, &self.salt(i as u8));
+    }
+
+    fn at(&self, timestamp: u64) {
+        self.env.ledger().set_timestamp(timestamp);
     }
 
     fn propose(&self, recipient: &Address, amount: i128) -> u64 {
@@ -321,7 +334,7 @@ fn member_proposes_and_event_is_emitted() {
                         to.into_val(&fx.env),
                         250i128.into_val(&fx.env),
                         fx.memo().into_val(&fx.env),
-                        (NOW + VOTING_WINDOW).into_val(&fx.env),
+                        VOTING_ENDS.into_val(&fx.env),
                     ]
                 )
                 .into_val(&fx.env),
@@ -339,8 +352,11 @@ fn member_proposes_and_event_is_emitted() {
             }),
             memo_hash: fx.memo(),
             created_at: NOW,
-            voting_ends: NOW + VOTING_WINDOW,
+            voting_ends: VOTING_ENDS,
+            reveal_ends: REVEAL_ENDS,
             commits: 0,
+            approvals: 0,
+            rejections: 0,
             status: ProposalStatus::Voting,
         }
     );
@@ -551,7 +567,9 @@ impl WalletFx {
             }),
             sub_invocations: Default::default(),
         };
-        let nonce = 7;
+        // Each call in a test runs at a different ledger time, and the host
+        // refuses a nonce it has already seen for this address.
+        let nonce = env.ledger().timestamp() as i64;
         let expiration = env.ledger().sequence() + 100;
         let preimage = HashIdPreimage::SorobanAuthorization(HashIdPreimageSorobanAuthorization {
             network_id: xdr::Hash(env.ledger().network_id().to_array()),
@@ -724,9 +742,9 @@ fn member_cannot_commit_twice() {
 fn commit_after_the_window_is_refused() {
     let fx = Fx::new();
     let id = fx.propose(&Address::generate(&fx.env), 100);
-    fx.env.ledger().set_timestamp(NOW + VOTING_WINDOW - 1);
+    fx.at(VOTING_ENDS - 1);
     fx.commit(id, 0, true);
-    fx.env.ledger().set_timestamp(NOW + VOTING_WINDOW);
+    fx.at(VOTING_ENDS);
     let c = commitment(&fx.env, id, &fx.member(1), true, &fx.salt(1));
     assert_eq!(
         fx.t.try_commit(&fx.member(1), &id, &c),
@@ -743,4 +761,176 @@ fn commit_on_an_unknown_proposal_is_refused() {
         fx.t.try_commit(&fx.member(0), &42, &c),
         Err(Ok(Error::ProposalNotFound))
     );
+}
+
+// ----------------------------------------------------------------------
+// LIH-11: reveals
+// ----------------------------------------------------------------------
+
+#[test]
+fn matching_reveal_records_the_choice_and_emits_it() {
+    let fx = Fx::new();
+    let id = fx.propose(&Address::generate(&fx.env), 100);
+    fx.commit(id, 0, true);
+    fx.commit(id, 1, false);
+    // Nothing is counted while the choices are sealed.
+    assert_eq!(fx.t.proposal(&id).approvals, 0);
+    assert_eq!(fx.t.proposal(&id).rejections, 0);
+
+    fx.at(VOTING_ENDS);
+    fx.reveal(id, 0, true);
+    let events = fx.env.events().all().filter_by_contract(&fx.t.address);
+    let auths = fx.env.auths();
+    assert_eq!(
+        events,
+        vec![
+            &fx.env,
+            (
+                fx.t.address.clone(),
+                (Symbol::new(&fx.env, "revealed"), id).into_val(&fx.env),
+                Vec::<Val>::from_array(
+                    &fx.env,
+                    [fx.member(0).into_val(&fx.env), true.into_val(&fx.env)]
+                )
+                .into_val(&fx.env),
+            )
+        ]
+    );
+    assert_eq!(auths.len(), 1);
+    assert_eq!(auths[0].0, fx.member(0));
+
+    fx.at(REVEAL_ENDS - 1);
+    fx.reveal(id, 1, false);
+    let p = fx.t.proposal(&id);
+    assert_eq!((p.commits, p.approvals, p.rejections), (2, 1, 1));
+    assert_eq!(fx.t.vote(&id, &fx.member(0)), Some(Vote::Revealed(true)));
+    assert_eq!(fx.t.vote(&id, &fx.member(1)), Some(Vote::Revealed(false)));
+}
+
+#[test]
+fn member_cannot_reveal_twice() {
+    let fx = Fx::new();
+    let id = fx.propose(&Address::generate(&fx.env), 100);
+    fx.commit(id, 0, true);
+    fx.at(VOTING_ENDS);
+    fx.reveal(id, 0, true);
+    assert_eq!(
+        fx.t.try_reveal(&fx.member(0), &id, &true, &fx.salt(0)),
+        Err(Ok(Error::AlreadyRevealed))
+    );
+    assert_eq!(fx.t.proposal(&id).approvals, 1);
+}
+
+/// SOW refusal #5. The last second of the voting window is too early.
+#[test]
+fn reveal_before_the_window_closes_is_refused() {
+    let fx = Fx::new();
+    let id = fx.propose(&Address::generate(&fx.env), 100);
+    fx.commit(id, 0, true);
+    fx.at(VOTING_ENDS - 1);
+    assert_eq!(
+        fx.t.try_reveal(&fx.member(0), &id, &true, &fx.salt(0)),
+        Err(Ok(Error::RevealNotOpen))
+    );
+    assert_eq!(
+        fx.t.vote(&id, &fx.member(0)),
+        Some(Vote::Committed(commitment(
+            &fx.env,
+            id,
+            &fx.member(0),
+            true,
+            &fx.salt(0)
+        )))
+    );
+    assert_eq!(fx.t.proposal(&id).approvals, 0);
+}
+
+/// The reveal deadline: the second it arrives is too late.
+#[test]
+fn reveal_after_the_deadline_is_refused() {
+    let fx = Fx::new();
+    let id = fx.propose(&Address::generate(&fx.env), 100);
+    fx.commit(id, 0, true);
+    fx.at(REVEAL_ENDS);
+    assert_eq!(
+        fx.t.try_reveal(&fx.member(0), &id, &true, &fx.salt(0)),
+        Err(Ok(Error::RevealClosed))
+    );
+    assert_eq!(fx.t.proposal(&id).approvals, 0);
+}
+
+/// SOW refusal #6: the wrong choice, the wrong salt, and another member's
+/// commitment copied under your own name.
+#[test]
+fn reveal_that_does_not_match_the_commitment_is_refused() {
+    let fx = Fx::new();
+    let id = fx.propose(&Address::generate(&fx.env), 100);
+    fx.commit(id, 0, true);
+    // Member 1 copies member 0's commitment instead of making their own.
+    let copied = commitment(&fx.env, id, &fx.member(0), true, &fx.salt(0));
+    fx.t.commit(&fx.member(1), &id, &copied);
+    fx.at(VOTING_ENDS);
+
+    for (member, approve, salt) in [
+        (0, false, fx.salt(0)), // wrong choice
+        (0, true, fx.salt(5)),  // wrong salt
+        (1, true, fx.salt(0)),  // member 0's choice and salt, replayed
+    ] {
+        assert_eq!(
+            fx.t.try_reveal(&fx.member(member), &id, &approve, &salt),
+            Err(Ok(Error::CommitmentMismatch))
+        );
+    }
+    let p = fx.t.proposal(&id);
+    assert_eq!((p.approvals, p.rejections), (0, 0));
+    // A refused reveal does not burn the vote: the right one still works.
+    fx.reveal(id, 0, true);
+    assert_eq!(fx.t.proposal(&id).approvals, 1);
+}
+
+#[test]
+fn reveal_without_a_commitment_is_refused() {
+    let fx = Fx::new();
+    let id = fx.propose(&Address::generate(&fx.env), 100);
+    fx.at(VOTING_ENDS);
+    assert_eq!(
+        fx.t.try_reveal(&fx.member(0), &id, &true, &fx.salt(0)),
+        Err(Ok(Error::NotCommitted))
+    );
+    let outsider = Address::generate(&fx.env);
+    assert_eq!(
+        fx.t.try_reveal(&outsider, &id, &true, &fx.salt(0)),
+        Err(Ok(Error::NotMember))
+    );
+    assert_eq!(
+        fx.t.try_reveal(&fx.member(0), &42, &true, &fx.salt(0)),
+        Err(Ok(Error::ProposalNotFound))
+    );
+}
+
+/// A contract-account member votes with its own `__check_auth`, no mocks.
+#[test]
+fn contract_account_member_commits_and_reveals_through_check_auth() {
+    let w = WalletFx::new();
+    let fx = &w.fx;
+    let id = fx.propose(&Address::generate(&fx.env), 100);
+    let salt = fx.salt(3);
+    let c = commitment(&fx.env, id, &w.wallet, true, &salt);
+
+    fx.at(NOW + 1);
+    let args = (w.wallet.clone(), id, c.clone()).into_val(&fx.env);
+    fx.env.set_auths(&[w.auth_entry(&w.key, "commit", args)]);
+    fx.t.commit(&w.wallet, &id, &c);
+
+    fx.at(VOTING_ENDS);
+    let args: Vec<Val> = (w.wallet.clone(), id, true, salt.clone()).into_val(&fx.env);
+    let intruder = SigningKey::from_bytes(&[9; 32]);
+    fx.env
+        .set_auths(&[w.auth_entry(&intruder, "reveal", args.clone())]);
+    assert!(fx.t.try_reveal(&w.wallet, &id, &true, &salt).is_err());
+
+    fx.at(VOTING_ENDS + 1);
+    fx.env.set_auths(&[w.auth_entry(&w.key, "reveal", args)]);
+    fx.t.reveal(&w.wallet, &id, &true, &salt);
+    assert_eq!(fx.t.vote(&id, &w.wallet), Some(Vote::Revealed(true)));
 }
