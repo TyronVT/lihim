@@ -267,6 +267,23 @@ fn create_rejects_zero_expiry() {
 }
 
 #[test]
+#[should_panic(expected = "Error(Contract, #305)")]
+fn create_rejects_a_duration_above_a_year() {
+    create_with(3, |c, _| c.expiry = MAX_DURATION + 1);
+}
+
+#[test]
+fn create_accepts_durations_of_exactly_a_year() {
+    create_with(3, |c, _| {
+        c.spend_period = MAX_DURATION;
+        c.voting_window = MAX_DURATION;
+        c.reveal_window = MAX_DURATION;
+        c.execution_delay = MAX_DURATION;
+        c.expiry = MAX_DURATION;
+    });
+}
+
+#[test]
 fn create_cannot_run_twice() {
     let fx = Fx::new();
     let other = generate(&fx.env, 2);
@@ -1622,7 +1639,11 @@ fn invalid_config_change_is_refused_at_propose_time() {
     let fx = Fx::new();
     let ok = config(&fx.token.address);
     let two = vec![&fx.env, fx.member(0), fx.member(1)];
-    let cases: [(Vec<Address>, Config, Error); 6] = [
+    let cases: [(Vec<Address>, Config, Error); 8] = [
+        // A window so long every later `propose` would overflow and trap.
+        (two.clone(), ok.clone(), Error::InvalidDuration).map_cfg(|c| c.voting_window = u64::MAX),
+        (two.clone(), ok.clone(), Error::InvalidDuration)
+            .map_cfg(|c| c.execution_delay = MAX_DURATION + 1),
         // M above the new N.
         (two.clone(), ok.clone(), Error::InvalidThreshold).map_cfg(|c| c.threshold = 3),
         (

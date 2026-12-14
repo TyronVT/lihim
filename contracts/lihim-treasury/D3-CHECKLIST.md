@@ -46,6 +46,6 @@ Further refusals, beyond the SOW's list:
 | Second cancel vote by the same member | `AlreadyVotedToCancel` (322) | `only_members_vote_to_cancel_and_only_once` |
 | Cancel vote by a non-member, or by a member removed by a config change | `NotMember` (306) | `only_members_vote_to_cancel_and_only_once`, `in_flight_proposals_keep_their_threshold_and_follow_the_new_members` |
 | Config change that swaps the token | `TokenFixed` (323) | `invalid_config_change_is_refused_at_propose_time` |
-| Config change with M above the new N, fewer than 2 or more than 20 members, a duplicate member, or a zero duration | `InvalidThreshold` (302), `InvalidMemberCount` (300), `DuplicateMember` (301), `InvalidDuration` (305) | `invalid_config_change_is_refused_at_propose_time` |
+| Config change with M above the new N, fewer than 2 or more than 20 members, a duplicate member, or a duration of 0 or over a year (a huge window would make every later `propose` overflow) | `InvalidThreshold` (302), `InvalidMemberCount` (300), `DuplicateMember` (301), `InvalidDuration` (305) | `invalid_config_change_is_refused_at_propose_time` |
 | Config change proposed by a non-member | `NotMember` (306) | `invalid_config_change_is_refused_at_propose_time` |
 | Reveal by a member removed by a config change | `NotMember` (306) | `in_flight_proposals_keep_their_threshold_and_follow_the_new_members` |

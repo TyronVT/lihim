@@ -49,7 +49,7 @@ The sealed approvals were run on Testnet with `scripts/week2-check.mjs`; results
 | M = 0 or M > N | `InvalidThreshold` (302) |
 | Cancel quorum = 0 or > N | `InvalidCancelQuorum` (303) |
 | Cap ≤ 0 | `InvalidCap` (304) |
-| Any duration = 0 | `InvalidDuration` (305) |
+| Any duration = 0 or longer than a year (`MAX_DURATION`, 31,536,000 seconds) | `InvalidDuration` (305) |
 
 ## Sealed approvals
 
@@ -165,7 +165,7 @@ The contract has no setter, admin or upgrade entrypoint. The member list and eve
 2. The proposal goes through the same commit, reveal, execution delay, cancel vote and expiry as a payment.
 3. `execute` applies it and emits `config_changed` with the settings now in force. The spending cap does not apply to it.
 
-The new settings must pass the same rules as `create` (see the table above): 2–20 members, no duplicates, 1 ≤ M ≤ N, 1 ≤ cancel quorum ≤ N, a positive cap and no zero duration. The token cannot change (`TokenFixed`, 323), because the treasury's balance is in that token. The rules are checked when the change is proposed, so an invalid change is refused before anyone votes on it, and again when it is executed.
+The new settings must pass the same rules as `create` (see the table above): 2–20 members, no duplicates, 1 ≤ M ≤ N, 1 ≤ cancel quorum ≤ N, a positive cap, and every duration between 1 second and a year. The upper bound keeps every deadline far from overflow, so a passed change can never leave a treasury on which `propose` always fails. The token cannot change (`TokenFixed`, 323), because the treasury's balance is in that token. The rules are checked when the change is proposed, so an invalid change is refused before anyone votes on it, and again when it is executed.
 
 ### Proposals in flight when the settings change
 

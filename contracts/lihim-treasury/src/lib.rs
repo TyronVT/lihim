@@ -34,6 +34,10 @@ use soroban_sdk::{
 
 pub const MIN_MEMBERS: u32 = 2;
 pub const MAX_MEMBERS: u32 = 20;
+/// Longest allowed window, delay, expiry or spend period: one year. Keeps
+/// every deadline far from u64 overflow, so no config change can leave a
+/// treasury whose `propose` always traps.
+pub const MAX_DURATION: u64 = 365 * 86_400;
 
 const DAY_IN_LEDGERS: u32 = 17_280;
 /// Entries are extended once their TTL drops below 30 days...
@@ -716,7 +720,8 @@ pub fn check_config(members: &Vec<Address>, config: &Config) -> Result<(), Error
         config.execution_delay,
         config.expiry,
     ]
-    .contains(&0)
+    .iter()
+    .any(|d| *d == 0 || *d > MAX_DURATION)
     {
         return Err(Error::InvalidDuration);
     }
