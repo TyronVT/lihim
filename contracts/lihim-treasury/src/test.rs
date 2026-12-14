@@ -1397,17 +1397,22 @@ const CAP: i128 = 1_000;
 /// Approves and readies one payment per amount, all created at NOW.
 fn ready_payments(fx: &Fx, to: &Address, amounts: &[i128]) -> std::vec::Vec<u64> {
     let ids: std::vec::Vec<u64> = amounts.iter().map(|a| fx.propose(to, *a)).collect();
-    for id in &ids {
+    ready_all(fx, &ids);
+    ids
+}
+
+/// Approves and readies proposals all created at NOW.
+fn ready_all(fx: &Fx, ids: &[u64]) {
+    for id in ids {
         fx.commit(*id, 0, true);
         fx.commit(*id, 1, true);
     }
     fx.at(VOTING_ENDS);
-    for id in &ids {
+    for id in ids {
         fx.reveal(*id, 0, true);
         fx.reveal(*id, 1, true);
     }
     fx.at(EXECUTABLE);
-    ids
 }
 
 fn spending(period_start: u64, paid: i128) -> Spending {
@@ -1465,13 +1470,17 @@ fn execution_over_the_period_cap_is_refused() {
 fn over_cap_payment_expires_if_never_executed() {
     let fx = Fx::new();
     fx.fund(5_000);
-    let ids = ready_payments(&fx, &Address::generate(&fx.env), &[CAP + 1]);
+    let ids = ready_payments(&fx, &Address::generate(&fx.env), &[CAP + 1, i128::MAX, 1]);
+    // With 1 already paid, even the largest amount is a clean refusal, not an
+    // overflow.
+    fx.t.execute(&ids[2]);
+    assert_eq!(fx.t.try_execute(&ids[1]), Err(Ok(Error::OverCap)));
     assert_eq!(fx.t.try_execute(&ids[0]), Err(Ok(Error::OverCap)));
     fx.at(EXPIRES - 1);
     assert_eq!(fx.t.try_execute(&ids[0]), Err(Ok(Error::OverCap)));
     fx.at(EXPIRES);
     assert_eq!(fx.t.try_execute(&ids[0]), Err(Ok(Error::ProposalExpired)));
-    assert_eq!(fx.t.balance(), 5_000);
+    assert_eq!(fx.t.balance(), 4_999);
 }
 
 /// Periods are fixed windows from creation, not rolling: a quiet stretch
@@ -1589,12 +1598,9 @@ fn config_change_applies_after_approval_and_delay() {
     assert_eq!(fx.t.config(), new);
     assert_eq!(fx.t.members(), members);
     assert_eq!(fx.status(id), ProposalStatus::Executed);
-    // The new cap and period apply at once.
+    // The new cap applies at once, the new period length from the next period.
     assert_eq!(fx.t.spending().remaining, 2_000);
-    assert_eq!(
-        fx.t.spending().period_end - fx.t.spending().period_start,
-        86_400
-    );
+    assert_eq!(fx.t.spending().period_end, NOW + PERIOD);
 
     // A new proposal takes the new rules; the removed member cannot propose.
     let next = fx.t.propose(&newcomer, &newcomer, &10, &fx.memo());
@@ -1782,4 +1788,39 @@ fn no_configuration_change_outside_a_proposal() {
         assert!(res.is_err(), "{name} should not exist");
     }
     assert_eq!((fx.t.config(), fx.t.members()), before);
+}
+
+/// A config change that shortens the period does not reset what the current
+/// period has paid: the new length applies from the next period.
+#[test]
+fn shorter_period_takes_effect_from_the_next_period() {
+    let fx = Fx::new();
+    fx.fund(5_000);
+    let to = Address::generate(&fx.env);
+    let mut new = config(&fx.token.address);
+    new.spend_period = 86_400;
+    let ids = [
+        fx.propose(&to, 1_000),
+        fx.propose(&to, 1_000),
+        fx.propose_config(&fx.members, &new),
+    ];
+    ready_all(&fx, &ids);
+    fx.t.execute(&ids[0]);
+    fx.t.execute(&ids[2]);
+    assert_eq!(fx.t.config().spend_period, 86_400);
+
+    // Still the first 7-day period, which is spent.
+    fx.at(NOW + 3 * 86_400);
+    assert_eq!(fx.t.spending(), spending(NOW, CAP));
+    assert_eq!(fx.t.try_execute(&ids[1]), Err(Ok(Error::OverCap)));
+
+    // From its end, 1-day periods.
+    fx.at(NOW + PERIOD + 86_400 + 5);
+    let s = fx.t.spending();
+    assert_eq!(
+        (s.period_start, s.period_end, s.paid),
+        (NOW + PERIOD + 86_400, NOW + PERIOD + 2 * 86_400, 0)
+    );
+    fx.t.execute(&ids[1]);
+    assert_eq!(fx.token.balance(&to), 2_000);
 }

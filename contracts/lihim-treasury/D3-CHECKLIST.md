@@ -9,6 +9,7 @@ SOW, Deliverable 3 (Jira LIH-13, LIH-14, LIH-15, LIH-16). Each safeguard and ref
 | Spending cap per period, checked at execution against the total already paid in that period; payouts up to the cap succeed | `payouts_up_to_the_cap_succeed` |
 | The period total resets in the next period, and a payment refused for the cap goes through then | `execution_over_the_period_cap_is_refused` |
 | Period boundaries: fixed windows from creation | `periods_are_fixed_windows_from_creation`, `execution_over_the_period_cap_is_refused` |
+| A config change to the period length applies from the next period and cannot reset the current total | `shorter_period_takes_effect_from_the_next_period` |
 | A read function returns the paid total and the remaining cap for the current period (`spending()`) | `payouts_up_to_the_cap_succeed`, `execution_over_the_period_cap_is_refused` |
 | An approved proposal enters an execution delay; `execute` succeeds the second the delay ends (boundary) | `execute_during_the_delay_is_refused_and_succeeds_when_it_ends` |
 | During the delay any member can vote to cancel, signed with `require_auth`; reaching the cancel quorum cancels the proposal and emits an event | `cancel_votes_reaching_the_quorum_cancel_the_proposal` |
@@ -31,7 +32,7 @@ The numbers are the SOW's list of 13 contract refusal cases. Numbers 1 and 13 we
 | # | Refusal | Error | Test |
 |---|---|---|---|
 | 8 | Execution during the delay | `InDelay` (317) | `execute_during_the_delay_is_refused_and_succeeds_when_it_ends` |
-| 9 | Execution over the period cap | `OverCap` (318) | `execution_over_the_period_cap_is_refused`, `over_cap_payment_expires_if_never_executed` |
+| 9 | Execution over the period cap, including an amount that would overflow the running total | `OverCap` (318) | `execution_over_the_period_cap_is_refused`, `over_cap_payment_expires_if_never_executed`, `shorter_period_takes_effect_from_the_next_period` |
 | 10 | Execution of a cancelled proposal | `ProposalCancelled` (319) | `cancelled_proposal_cannot_be_executed`, `config_change_can_be_cancelled_during_the_delay` |
 | 11 | Execution of an expired proposal | `ProposalExpired` (320) | `expired_proposal_cannot_be_executed`, `over_cap_payment_expires_if_never_executed` |
 | 12 | Configuration change outside a proposal | no such entrypoint; checked by the test and by [`scripts/check-spec.sh`](scripts/check-spec.sh) | `no_configuration_change_outside_a_proposal`, `create_cannot_run_twice` |

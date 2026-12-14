@@ -196,6 +196,8 @@ pub enum Vote {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Spending {
     /// Periods are fixed windows of `spend_period`, counted from creation.
+    /// A period's end is set when it starts, so a config change to the
+    /// period length takes effect from the next one.
     pub period_start: u64,
     pub period_end: u64,
     /// Paid out by proposals executed in this period.
@@ -209,6 +211,7 @@ pub struct Spending {
 #[derive(Clone)]
 struct PeriodTotal {
     start: u64,
+    end: u64,
     paid: i128,
 }
 
@@ -329,8 +332,10 @@ impl LihimTreasury {
         set_persistent(&env, &DataKey::Config, &config);
         set_persistent(&env, &DataKey::Members, &members);
         set_persistent(&env, &DataKey::NextProposalId, &1u64);
+        let now = env.ledger().timestamp();
         let first = PeriodTotal {
-            start: env.ledger().timestamp(),
+            start: now,
+            end: now + config.spend_period,
             paid: 0,
         };
         set_persistent(&env, &DataKey::Spent, &first);
@@ -628,7 +633,7 @@ impl LihimTreasury {
         let period = period_now(&env, &config);
         Spending {
             period_start: period.start,
-            period_end: period.start.saturating_add(config.spend_period),
+            period_end: period.end,
             paid: period.paid,
             remaining: (config.spend_cap - period.paid).max(0),
         }
@@ -833,13 +838,17 @@ fn tally_at(p: &Proposal, now: u64) -> ProposalStatus {
 }
 
 /// The current spend period and its total. Periods are fixed windows of
-/// `spend_period` from creation; once the stored one is over, the window
-/// that contains `now` starts from zero.
+/// `spend_period` from creation. Once the stored one has ended, the window
+/// that contains `now` on the grid that continues from its end starts from
+/// zero. A stored period keeps its end, so shortening `spend_period` cannot
+/// reset what the current period has paid.
 fn period_now(env: &Env, config: &Config) -> PeriodTotal {
     let mut period: PeriodTotal = env.storage().persistent().get(&DataKey::Spent).unwrap();
-    let elapsed = env.ledger().timestamp().saturating_sub(period.start);
-    if elapsed >= config.spend_period {
-        period.start += elapsed - elapsed % config.spend_period;
+    let now = env.ledger().timestamp();
+    if now >= period.end {
+        let len = config.spend_period;
+        period.start = period.end + (now - period.end) / len * len;
+        period.end = period.start + len;
         period.paid = 0;
     }
     period
@@ -851,7 +860,8 @@ fn period_now(env: &Env, config: &Config) -> PeriodTotal {
 fn charge_cap(env: &Env, amount: i128) -> Result<(), Error> {
     let config = load_config(env);
     let mut period = period_now(env, &config);
-    if period.paid + amount > config.spend_cap {
+    // Written so it cannot overflow, whatever the amount.
+    if amount > config.spend_cap - period.paid {
         return Err(Error::OverCap);
     }
     period.paid += amount;

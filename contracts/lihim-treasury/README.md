@@ -149,7 +149,7 @@ An approved proposal is not paid at once. The reveal that brings the approvals u
 
 `execute` pays a proposal only if the total already paid out in the current period plus the payment is at most `spend_cap`. Otherwise it refuses with `OverCap` (318) and changes nothing.
 
-- **Periods are fixed windows from creation**, not rolling: the first runs from the ledger time of the constructor for `spend_period` seconds, the next starts where it ends, and so on. A quiet stretch skips whole periods; the current one is always the window on that grid that contains the ledger time.
+- **Periods are fixed windows from creation**, not rolling: the first runs from the ledger time of the constructor for `spend_period` seconds, the next starts where it ends, and so on. A quiet stretch skips whole periods; the current one is always the window on that grid that contains the ledger time. A period's end is fixed when it starts, so a config change to `spend_period` applies from the next period.
 - The total resets to 0 when a new period starts. Like the status, this is lazy: the contract works it out on the next read or `execute`.
 - A payment refused for the cap stays `Executable`. Anyone can try again once a later period has room, as long as the proposal has not expired by then. A single payment larger than the cap can never be executed and will expire.
 - `spending()` returns the current period's bounds, what has been paid out in it and what is left.
@@ -170,7 +170,7 @@ The new settings must pass the same rules as `create` (see the table above): 2â€
 
 - **Who may act is the member list in force at the time of the call.** A removed member can no longer commit, reveal or cancel, so a sealed vote they had not revealed becomes an abstention. A new member can commit on a proposal whose voting window is still open, and vote to cancel one in its delay.
 - **What a proposal needs is fixed when it is created.** Its threshold M, cancel quorum, voting and reveal windows, delay and expiry are copied onto it (`threshold`, `cancel_quorum`, `voting_ends`, `reveal_ends`, `execution_delay`, `expiry`), and a later change does not move them. A proposal created under M = 2 still passes with 2 approvals after M becomes 3. If the members drop below a proposal's M, that proposal can no longer pass.
-- **A new cap or period takes effect at once.** The current period keeps its start and what it has paid; the new cap applies to the next `execute`, and the new period length to where the current period ends.
+- **A new cap takes effect at once; a new period length from the next period.** The current period keeps its start, its end and what it has paid, so shortening the period cannot reset the total mid-period. The new cap applies to the next `execute`.
 
 ## Storage layout
 
