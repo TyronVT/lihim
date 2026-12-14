@@ -1502,3 +1502,284 @@ fn periods_are_fixed_windows_from_creation() {
     // The second payment of the first batch has expired by now.
     assert_eq!(fx.status(ids[1]), ProposalStatus::Expired);
 }
+
+// ----------------------------------------------------------------------
+// LIH-16: configuration changes only through proposals
+// ----------------------------------------------------------------------
+
+impl Fx {
+    fn propose_config(&self, members: &Vec<Address>, config: &Config) -> u64 {
+        self.t
+            .propose_config(&self.member(0), members, config, &self.memo())
+    }
+}
+
+/// An executed ConfigChange replaces the members and every setting, after the
+/// same sealed vote and delay as a payment.
+#[test]
+fn config_change_applies_after_approval_and_delay() {
+    let fx = Fx::new();
+    let newcomer = Address::generate(&fx.env);
+    // Drop member 2, add a newcomer and a fourth, raise M to 3, double the cap.
+    let members = vec![
+        &fx.env,
+        fx.member(0),
+        fx.member(1),
+        newcomer.clone(),
+        Address::generate(&fx.env),
+    ];
+    let mut new = config(&fx.token.address);
+    new.threshold = 3;
+    new.cancel_quorum = 1;
+    new.spend_cap = 2_000;
+    new.spend_period = 86_400;
+    new.execution_delay = 2 * DELAY;
+    let id = fx.propose_config(&members, &new);
+    let events = fx.env.events().all().filter_by_contract(&fx.t.address);
+    assert_eq!(
+        events,
+        vec![
+            &fx.env,
+            (
+                fx.t.address.clone(),
+                (Symbol::new(&fx.env, "proposed_config"), id).into_val(&fx.env),
+                Vec::<Val>::from_array(
+                    &fx.env,
+                    [
+                        fx.member(0).into_val(&fx.env),
+                        members.into_val(&fx.env),
+                        new.into_val(&fx.env),
+                        fx.memo().into_val(&fx.env),
+                        VOTING_ENDS.into_val(&fx.env),
+                    ]
+                )
+                .into_val(&fx.env),
+            )
+        ]
+    );
+    assert_eq!(
+        fx.t.proposal(&id).kind,
+        ProposalKind::ConfigChange(ConfigChange {
+            members: members.clone(),
+            config: new.clone(),
+        })
+    );
+
+    fx.approve(id);
+    // Nothing changes until it is executed, and not during the delay.
+    assert_eq!(fx.t.try_execute(&id), Err(Ok(Error::InDelay)));
+    assert_eq!(fx.t.config(), config(&fx.token.address));
+    assert_eq!(fx.t.members(), fx.members);
+
+    fx.at(EXECUTABLE);
+    fx.t.execute(&id);
+    let events = fx.env.events().all().filter_by_contract(&fx.t.address);
+    assert_eq!(
+        events,
+        vec![
+            &fx.env,
+            (
+                fx.t.address.clone(),
+                (Symbol::new(&fx.env, "config_changed"), id).into_val(&fx.env),
+                Vec::<Val>::from_array(&fx.env, [members.into_val(&fx.env), new.into_val(&fx.env)])
+                    .into_val(&fx.env),
+            )
+        ]
+    );
+    assert_eq!(fx.t.config(), new);
+    assert_eq!(fx.t.members(), members);
+    assert_eq!(fx.status(id), ProposalStatus::Executed);
+    // The new cap and period apply at once.
+    assert_eq!(fx.t.spending().remaining, 2_000);
+    assert_eq!(
+        fx.t.spending().period_end - fx.t.spending().period_start,
+        86_400
+    );
+
+    // A new proposal takes the new rules; the removed member cannot propose.
+    let next = fx.t.propose(&newcomer, &newcomer, &10, &fx.memo());
+    let p = fx.t.proposal(&next);
+    assert_eq!(
+        (p.threshold, p.cancel_quorum, p.execution_delay),
+        (3, 1, 2 * DELAY)
+    );
+    assert_eq!(
+        fx.t.try_propose(&fx.member(2), &newcomer, &10, &fx.memo()),
+        Err(Ok(Error::NotMember))
+    );
+}
+
+/// A ConfigChange that would leave an invalid treasury is refused when it is
+/// proposed, by the same rules as `create`, and no proposal is stored.
+#[test]
+fn invalid_config_change_is_refused_at_propose_time() {
+    let fx = Fx::new();
+    let ok = config(&fx.token.address);
+    let two = vec![&fx.env, fx.member(0), fx.member(1)];
+    let cases: [(Vec<Address>, Config, Error); 6] = [
+        // M above the new N.
+        (two.clone(), ok.clone(), Error::InvalidThreshold).map_cfg(|c| c.threshold = 3),
+        (
+            vec![&fx.env, fx.member(0)],
+            ok.clone(),
+            Error::InvalidMemberCount,
+        )
+            .map_cfg(|c| {
+                c.threshold = 1;
+                c.cancel_quorum = 1;
+            }),
+        (
+            generate(&fx.env, MAX_MEMBERS + 1),
+            ok.clone(),
+            Error::InvalidMemberCount,
+        ),
+        (
+            vec![&fx.env, fx.member(0), fx.member(1), fx.member(0)],
+            ok.clone(),
+            Error::DuplicateMember,
+        ),
+        (two.clone(), ok.clone(), Error::InvalidDuration).map_cfg(|c| c.execution_delay = 0),
+        (two.clone(), ok.clone(), Error::TokenFixed)
+            .map_cfg(|c| c.token = Address::generate(&fx.env)),
+    ];
+    for (members, cfg, err) in cases {
+        assert_eq!(
+            fx.t.try_propose_config(&fx.member(0), &members, &cfg, &fx.memo()),
+            Err(Ok(err))
+        );
+    }
+    let outsider = Address::generate(&fx.env);
+    assert_eq!(
+        fx.t.try_propose_config(&outsider, &two, &ok, &fx.memo()),
+        Err(Ok(Error::NotMember))
+    );
+    assert_eq!(fx.t.try_proposal(&1), Err(Ok(Error::ProposalNotFound)));
+}
+
+trait MapCfg {
+    fn map_cfg(self, f: impl FnOnce(&mut Config)) -> Self;
+}
+
+impl MapCfg for (Vec<Address>, Config, Error) {
+    fn map_cfg(mut self, f: impl FnOnce(&mut Config)) -> Self {
+        f(&mut self.1);
+        self
+    }
+}
+
+/// A config change can be stopped like a payment: cancelled during its delay.
+#[test]
+fn config_change_can_be_cancelled_during_the_delay() {
+    let fx = Fx::new();
+    let mut new = config(&fx.token.address);
+    new.spend_cap = 1_000_000;
+    let id = fx.propose_config(&fx.members, &new);
+    fx.approve(id);
+    fx.t.cancel(&fx.member(1), &id);
+    fx.t.cancel(&fx.member(2), &id);
+    fx.at(EXECUTABLE);
+    assert_eq!(fx.t.try_execute(&id), Err(Ok(Error::ProposalCancelled)));
+    assert_eq!(fx.t.config(), config(&fx.token.address));
+}
+
+/// The rule for proposals in flight when the members change: who may act is
+/// the member list in force at the time of the call; how many approvals and
+/// cancel votes are needed, and every deadline, are fixed on the proposal
+/// when it is created.
+#[test]
+fn in_flight_proposals_keep_their_threshold_and_follow_the_new_members() {
+    let fx = Fx::new();
+    fx.fund(1_000);
+    let newcomer = Address::generate(&fx.env);
+    // Remove member 2, add the newcomer, raise M to 3.
+    let members = vec![&fx.env, fx.member(0), fx.member(1), newcomer.clone()];
+    let mut new = config(&fx.token.address);
+    new.threshold = 3;
+    let change = fx.propose_config(&members, &new);
+    fx.approve(change);
+
+    // A payment proposed and voted on by member 2 before the change lands.
+    fx.at(EXECUTABLE - 100);
+    let to = Address::generate(&fx.env);
+    let pay = fx.propose(&to, 400);
+    fx.commit(pay, 2, true);
+    fx.commit(pay, 0, true);
+
+    fx.at(EXECUTABLE);
+    fx.t.execute(&change);
+    assert_eq!(fx.t.members(), members);
+
+    // The newcomer joins the vote that is still open.
+    let c = commitment(&fx.env, pay, &newcomer, true, &fx.salt(7));
+    fx.t.commit(&newcomer, &pay, &c);
+
+    let p = fx.t.proposal(&pay);
+    assert_eq!(p.threshold, 2);
+    fx.at(p.voting_ends);
+    // Member 2 is no longer a member: their sealed vote becomes an abstention.
+    assert_eq!(
+        fx.t.try_reveal(&fx.member(2), &pay, &true, &fx.salt(2)),
+        Err(Ok(Error::NotMember))
+    );
+    fx.reveal(pay, 0, true);
+    fx.t.reveal(&newcomer, &pay, &true, &fx.salt(7));
+    // Two approvals pass it: the threshold of 2 it was created with applies,
+    // not the new 3.
+    assert_eq!(fx.status(pay), ProposalStatus::Approved);
+    assert_eq!(
+        fx.t.try_cancel(&fx.member(2), &pay),
+        Err(Ok(Error::NotMember))
+    );
+    fx.at(p.voting_ends + DELAY);
+    fx.t.execute(&pay);
+    assert_eq!(fx.token.balance(&to), 400);
+}
+
+/// SOW refusal #12: no entrypoint changes settings outside a proposal. Every
+/// entrypoint is driven, by members and outsiders, and the settings never
+/// move; common setter names do not exist; the constructor cannot run again
+/// (`create_cannot_run_twice`). `scripts/check-spec.sh` checks the release
+/// wasm exposes no other function.
+#[test]
+fn no_configuration_change_outside_a_proposal() {
+    let fx = Fx::new();
+    fx.fund(1_000);
+    let before = (fx.t.config(), fx.t.members());
+    let outsider = Address::generate(&fx.env);
+    let mut bigger = config(&fx.token.address);
+    bigger.spend_cap = 1_000_000;
+
+    let pay = fx.propose(&outsider, 100);
+    let cfg = fx.propose_config(&fx.members, &bigger);
+    let _ =
+        fx.t.try_propose_config(&outsider, &fx.members, &bigger, &fx.memo());
+    fx.commit(cfg, 0, true);
+    fx.approve(pay);
+    let _ = fx.t.try_cancel(&outsider, &pay);
+    fx.t.cancel(&fx.member(2), &pay);
+    fx.at(EXECUTABLE);
+    fx.t.execute(&pay);
+    let _ = fx.t.try_execute(&cfg);
+    let _ = (fx.t.spending(), fx.t.balance(), fx.t.proposal(&cfg));
+    assert_eq!((fx.t.config(), fx.t.members()), before);
+
+    for name in [
+        "set_config",
+        "update_config",
+        "set_members",
+        "add_member",
+        "remove_member",
+        "set_threshold",
+        "set_cap",
+        "set_admin",
+        "upgrade",
+    ] {
+        let res = fx.env.try_invoke_contract::<Val, Error>(
+            &fx.t.address,
+            &Symbol::new(&fx.env, name),
+            vec![&fx.env, bigger.clone().into_val(&fx.env)],
+        );
+        assert!(res.is_err(), "{name} should not exist");
+    }
+    assert_eq!((fx.t.config(), fx.t.members()), before);
+}

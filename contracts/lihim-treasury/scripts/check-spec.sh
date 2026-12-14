@@ -8,7 +8,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-EXPECTED="__constructor balance cancel cancel_vote commit config deposit execute members proposal propose reveal spending vote"
+EXPECTED="__constructor balance cancel cancel_vote commit config deposit execute members proposal propose propose_config reveal spending vote"
 
 if [ $# -ge 1 ]; then
     WASM="$1"

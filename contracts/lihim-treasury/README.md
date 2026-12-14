@@ -1,8 +1,8 @@
 # LihimTreasury
 
-A Soroban contract for shared group funds. A group of 2–20 members, which can be G accounts or contract accounts (C addresses), holds one Stellar Asset Contract token. Members propose payments, and tokens leave the contract only through `execute` on an approved proposal. The contract has no admin and no upgrade entrypoint.
+A Soroban contract for shared group funds. A group of 2–20 members, which can be G accounts or contract accounts (C addresses), holds one Stellar Asset Contract token. Members propose payments, and tokens leave the contract only through `execute` on an approved proposal. The contract has no admin and no upgrade entrypoint: its settings change only through a proposal that passes the same sealed vote and delay as a payment.
 
-Status: D1 (treasury core), D2 (sealed commit-reveal approvals) and, from D3, the execution delay with its cancel vote, the expiry and the spending cap. Configuration changes arrive later in D3; their settings are already validated and stored at creation.
+Status: D1 (treasury core), D2 (sealed commit-reveal approvals) and D3 (spending safeguards: the spending cap, the execution delay with its cancel vote, the expiry, and configuration changes through proposals). [D3-CHECKLIST.md](D3-CHECKLIST.md) maps each safeguard and refusal case to its test.
 
 Testnet only, test tokens only. This contract is not audited and not production-ready.
 
@@ -32,8 +32,9 @@ The sealed approvals were run on Testnet with `scripts/week2-check.mjs`; results
 | `propose(member, recipient, amount, memo_hash)` | member, signed | Creates a payment proposal. The voting window comes from the config. Returns the id (1, 2, …). Emits `proposed`. |
 | `commit(member, proposal_id, commitment)` | member, signed | Stores the member's sealed vote while the voting window is open. One per member per proposal. Emits `committed` with the member and the running count, never the choice. |
 | `reveal(member, proposal_id, approve, salt)` | member, signed | Opens the member's sealed vote from `voting_ends` until `reveal_ends`. The contract recomputes the commitment and counts the choice once. Emits `revealed` with the member and the choice, and `approved` when this reveal brings the approvals up to M. |
+| `propose_config(member, members, config, memo_hash)` | member, signed | Proposes replacing the member list and the config. See [Configuration changes](#configuration-changes). Emits `proposed_config` with the new settings. |
 | `cancel(member, proposal_id)` | member, signed | Votes to cancel an approved proposal during its execution delay. One vote per member. Emits `cancel_vote` with the member and the running count, and `cancelled` when the count reaches the cancel quorum. |
-| `execute(proposal_id)` | anyone, no signature | Pays a proposal once its execution delay is over, if it fits under the spending cap. Emits `executed`. |
+| `execute(proposal_id)` | anyone, no signature | Carries out a proposal once its execution delay is over: pays it, if it fits under the spending cap, and emits `executed`; or applies its config change and emits `config_changed`. |
 | `config()`, `members()`, `balance()`, `proposal(id)` | anyone | Reads. `proposal(id)` carries `commits`, the `approvals` and `rejections` revealed so far, and the status as of the current ledger time. |
 | `vote(proposal_id, member)` | anyone | Nothing if the member has not committed, `Committed(hash)` while sealed, `Revealed(choice)` after their reveal. |
 | `cancel_vote(proposal_id, member)` | anyone | Whether the member has voted to cancel. |
@@ -155,16 +156,32 @@ An approved proposal is not paid at once. The reveal that brings the approvals u
 
 The cap limits how much a compromised or colluding majority can pay out per period. It does not stop them; the delay and the cancel vote give the other members time to.
 
+## Configuration changes
+
+The contract has no setter, admin or upgrade entrypoint. The member list and every setting change only through a ConfigChange proposal:
+
+1. A member calls `propose_config(member, members, config, memo_hash)` with the complete new member list and config. It replaces both as a whole, so a change to one setting repeats the others.
+2. The proposal goes through the same commit, reveal, execution delay, cancel vote and expiry as a payment.
+3. `execute` applies it and emits `config_changed` with the settings now in force. The spending cap does not apply to it.
+
+The new settings must pass the same rules as `create` (see the table above): 2–20 members, no duplicates, 1 ≤ M ≤ N, 1 ≤ cancel quorum ≤ N, a positive cap and no zero duration. The token cannot change (`TokenFixed`, 323), because the treasury's balance is in that token. The rules are checked when the change is proposed, so an invalid change is refused before anyone votes on it, and again when it is executed.
+
+### Proposals in flight when the settings change
+
+- **Who may act is the member list in force at the time of the call.** A removed member can no longer commit, reveal or cancel, so a sealed vote they had not revealed becomes an abstention. A new member can commit on a proposal whose voting window is still open, and vote to cancel one in its delay.
+- **What a proposal needs is fixed when it is created.** Its threshold M, cancel quorum, voting and reveal windows, delay and expiry are copied onto it (`threshold`, `cancel_quorum`, `voting_ends`, `reveal_ends`, `execution_delay`, `expiry`), and a later change does not move them. A proposal created under M = 2 still passes with 2 approvals after M becomes 3. If the members drop below a proposal's M, that proposal can no longer pass.
+- **A new cap or period takes effect at once.** The current period keeps its start and what it has paid; the new cap applies to the next `execute`, and the new period length to where the current period ends.
+
 ## Storage layout
 
 All state is in persistent storage.
 
 | Key | Value | Written by |
 |---|---|---|
-| `Config` | `Config`: token, threshold, cancel quorum, cap and period, voting/reveal windows, delay, expiry | constructor (D3: executed config changes) |
-| `Members` | `Vec<Address>` | constructor (D3: executed config changes) |
+| `Config` | `Config`: token, threshold, cancel quorum, cap and period, voting/reveal windows, delay, expiry | constructor, `execute` of a config change |
+| `Members` | `Vec<Address>` | constructor, `execute` of a config change |
 | `NextProposalId` | `u64` | constructor, `propose` |
-| `Proposal(id)` | `Proposal`, including the commit, approval, rejection and cancel counts | `propose`, `commit`, `reveal`, `cancel`, `execute` |
+| `Proposal(id)` | `Proposal`, including the commit, approval, rejection and cancel counts | `propose`, `propose_config`, `commit`, `reveal`, `cancel`, `execute` |
 | `Vote(id, member)` | the member's sealed commitment, then their revealed choice | `commit`, `reveal` |
 | `CancelVote(id, member)` | `true` once the member has voted to cancel | `cancel` |
 | `Spent` | the start of the spend period of the last payout, and the total paid in it | constructor, `execute` |
@@ -174,7 +191,7 @@ All state is in persistent storage.
 Persistent entries are archived when their TTL runs out. The contract keeps them alive in two ways:
 
 - **On every write**, the written entry is extended. If its TTL is below 30 days (518,400 ledgers), it goes back up to 120 days (2,073,600 ledgers).
-- **On every state-changing call** (constructor, `deposit`, `propose`, `commit`, `reveal`, `cancel`, `execute`), `Config`, `Members`, `NextProposalId`, `Spent` and the contract instance (which includes the wasm code) get the same extension.
+- **On every state-changing call** (constructor, `deposit`, `propose`, `propose_config`, `commit`, `reveal`, `cancel`, `execute`), `Config`, `Members`, `NextProposalId`, `Spent` and the contract instance (which includes the wasm code) get the same extension.
 
 As a result, the treasury-wide entries always have at least 30 days left after the last state-changing call. Each proposal has at least 30 days left after it was last written. Reads do not extend anything, because simulated reads are never committed.
 
