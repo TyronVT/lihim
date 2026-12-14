@@ -129,6 +129,7 @@ An approved proposal is not paid at once. The reveal that brings the approvals u
 - During the delay any member can call `cancel`. Each member has one cancel vote per proposal, signed with their own key. A member who approved can still vote to cancel.
 - The cancel vote that brings the count up to the cancel quorum sets the status to `Cancelled` and emits `cancelled`. A cancelled proposal can never be executed.
 - Fewer cancel votes than the quorum change nothing: when the delay ends the proposal becomes `Executable`.
+- If a config change leaves fewer members than a proposal's cancel quorum, cancel votes from every remaining member are enough. A shrinking member list cannot make a payment impossible to stop.
 - **Expiry is measured from the end of the delay**, not from approval, so a long delay does not eat into the time the group has to execute.
 - Like M, the cancel quorum, the delay and the expiry are copied onto the proposal when it is created (`cancel_quorum`, `execution_delay`, `expiry`).
 - The moves from `Approved` to `Executable` to `Expired` are lazy, like the rest of the status: nobody has to send a transaction when the delay ends or the proposal expires, and `proposal(id)` reports `Expired` on its own. Final outcomes (`Executed`, `Cancelled`, `Rejected`) never expire.
@@ -169,7 +170,7 @@ The new settings must pass the same rules as `create` (see the table above): 2â€
 ### Proposals in flight when the settings change
 
 - **Who may act is the member list in force at the time of the call.** A removed member can no longer commit, reveal or cancel, so a sealed vote they had not revealed becomes an abstention. A new member can commit on a proposal whose voting window is still open, and vote to cancel one in its delay.
-- **What a proposal needs is fixed when it is created.** Its threshold M, cancel quorum, voting and reveal windows, delay and expiry are copied onto it (`threshold`, `cancel_quorum`, `voting_ends`, `reveal_ends`, `execution_delay`, `expiry`), and a later change does not move them. A proposal created under M = 2 still passes with 2 approvals after M becomes 3. If the members drop below a proposal's M, that proposal can no longer pass.
+- **What a proposal needs is fixed when it is created.** Its threshold M, cancel quorum, voting and reveal windows, delay and expiry are copied onto it (`threshold`, `cancel_quorum`, `voting_ends`, `reveal_ends`, `execution_delay`, `expiry`), and a later change does not move them. A proposal created under M = 2 still passes with 2 approvals after M becomes 3. If the members drop below a proposal's M, that proposal can no longer pass. The one exception is the cancel quorum: if the members drop below it, all remaining members voting to cancel are enough.
 - **A new cap takes effect at once; a new period length from the next period.** The current period keeps its start, its end and what it has paid, so shortening the period cannot reset the total mid-period. The new cap applies to the next `execute`.
 
 ## Storage layout

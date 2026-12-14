@@ -1824,3 +1824,49 @@ fn shorter_period_takes_effect_from_the_next_period() {
     fx.t.execute(&ids[1]);
     assert_eq!(fx.token.balance(&to), 2_000);
 }
+
+/// A proposal's cancel quorum is fixed when it is created, but if a config
+/// change leaves fewer members than that, every remaining member voting to
+/// cancel is enough: the proposal can still be stopped.
+#[test]
+fn cancel_quorum_above_the_member_count_falls_to_all_members() {
+    let fx = Fx::new();
+    fx.fund(1_000);
+    // First raise the cancel quorum to 3 (of 3).
+    let mut q3 = config(&fx.token.address);
+    q3.cancel_quorum = 3;
+    let raise = fx.propose_config(&fx.members, &q3);
+    fx.approve(raise);
+    fx.at(EXECUTABLE);
+    fx.t.execute(&raise);
+    let t1 = EXECUTABLE;
+
+    // Then shrink to 2 members, and while that change waits out its delay,
+    // a payment needing 3 cancel votes is approved.
+    let two = vec![&fx.env, fx.member(0), fx.member(1)];
+    let shrink = fx.propose_config(&two, &config(&fx.token.address));
+    fx.commit(shrink, 0, true);
+    fx.commit(shrink, 1, true);
+    fx.at(t1 + VOTING_WINDOW);
+    fx.reveal(shrink, 0, true);
+    fx.reveal(shrink, 1, true);
+
+    fx.at(t1 + VOTING_WINDOW + 10);
+    let pay = fx.propose(&Address::generate(&fx.env), 400);
+    assert_eq!(fx.t.proposal(&pay).cancel_quorum, 3);
+    fx.commit(pay, 0, true);
+    fx.commit(pay, 1, true);
+    fx.at(t1 + 2 * VOTING_WINDOW + 10);
+    fx.reveal(pay, 0, true);
+    fx.reveal(pay, 1, true);
+
+    fx.at(t1 + VOTING_WINDOW + DELAY);
+    fx.t.execute(&shrink);
+    assert_eq!(fx.t.members().len(), 2);
+    assert_eq!(fx.status(pay), ProposalStatus::Approved);
+    fx.t.cancel(&fx.member(0), &pay);
+    assert_eq!(fx.status(pay), ProposalStatus::Approved);
+    fx.t.cancel(&fx.member(1), &pay);
+    assert_eq!(fx.status(pay), ProposalStatus::Cancelled);
+    assert_eq!(fx.t.try_execute(&pay), Err(Ok(Error::ProposalCancelled)));
+}

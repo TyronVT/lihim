@@ -14,6 +14,7 @@ SOW, Deliverable 3 (Jira LIH-13, LIH-14, LIH-15, LIH-16). Each safeguard and ref
 | An approved proposal enters an execution delay; `execute` succeeds the second the delay ends (boundary) | `execute_during_the_delay_is_refused_and_succeeds_when_it_ends` |
 | During the delay any member can vote to cancel, signed with `require_auth`; reaching the cancel quorum cancels the proposal and emits an event | `cancel_votes_reaching_the_quorum_cancel_the_proposal` |
 | Cancel votes below the quorum do not stop the payment | `cancel_votes_below_the_quorum_do_not_stop_the_payment` |
+| If a config change leaves fewer members than a proposal's cancel quorum, all remaining members can still cancel it | `cancel_quorum_above_the_member_count_falls_to_all_members` |
 | Only members vote to cancel, once each | `only_members_vote_to_cancel_and_only_once` |
 | Cancel votes are accepted only during the delay | `cancel_outside_the_delay_is_refused` |
 | A contract-account member votes to cancel through its own `__check_auth` | `contract_account_member_cancels_through_check_auth` |

@@ -520,7 +520,8 @@ impl LihimTreasury {
 
     /// A member votes to cancel an approved proposal during its execution
     /// delay. One vote per member per proposal. The vote that reaches the
-    /// proposal's cancel quorum cancels it for good.
+    /// proposal's cancel quorum, or the number of members if that is now
+    /// lower, cancels it for good.
     pub fn cancel(env: Env, member: Address, proposal_id: u64) -> Result<(), Error> {
         member.require_auth();
         require_member(&env, &member)?;
@@ -534,7 +535,11 @@ impl LihimTreasury {
         }
         set_persistent(&env, &key, &true);
         proposal.cancels += 1;
-        if proposal.cancels >= proposal.cancel_quorum {
+        // If a config change has since left fewer members than the quorum,
+        // every remaining member is enough, so the payment can still be
+        // stopped.
+        let quorum = proposal.cancel_quorum.min(load_members(&env).len());
+        if proposal.cancels >= quorum {
             proposal.status = ProposalStatus::Cancelled;
         }
         set_persistent(&env, &DataKey::Proposal(proposal_id), &proposal);
