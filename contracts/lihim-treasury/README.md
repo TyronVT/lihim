@@ -2,7 +2,7 @@
 
 A Soroban contract for shared group funds. A group of 2–20 members, which can be G accounts or contract accounts (C addresses), holds one Stellar Asset Contract token. Members propose payments, and tokens leave the contract only through `execute` on an approved proposal. The contract has no admin and no upgrade entrypoint.
 
-Status: D1 (treasury core), D2 (sealed commit-reveal approvals) and, from D3, the execution delay with its cancel vote and the expiry. The spending cap and configuration changes arrive later in D3; their settings are already validated and stored at creation.
+Status: D1 (treasury core), D2 (sealed commit-reveal approvals) and, from D3, the execution delay with its cancel vote, the expiry and the spending cap. Configuration changes arrive later in D3; their settings are already validated and stored at creation.
 
 Testnet only, test tokens only. This contract is not audited and not production-ready.
 
@@ -33,10 +33,11 @@ The sealed approvals were run on Testnet with `scripts/week2-check.mjs`; results
 | `commit(member, proposal_id, commitment)` | member, signed | Stores the member's sealed vote while the voting window is open. One per member per proposal. Emits `committed` with the member and the running count, never the choice. |
 | `reveal(member, proposal_id, approve, salt)` | member, signed | Opens the member's sealed vote from `voting_ends` until `reveal_ends`. The contract recomputes the commitment and counts the choice once. Emits `revealed` with the member and the choice, and `approved` when this reveal brings the approvals up to M. |
 | `cancel(member, proposal_id)` | member, signed | Votes to cancel an approved proposal during its execution delay. One vote per member. Emits `cancel_vote` with the member and the running count, and `cancelled` when the count reaches the cancel quorum. |
-| `execute(proposal_id)` | anyone, no signature | Pays a proposal once its execution delay is over. Emits `executed`. |
+| `execute(proposal_id)` | anyone, no signature | Pays a proposal once its execution delay is over, if it fits under the spending cap. Emits `executed`. |
 | `config()`, `members()`, `balance()`, `proposal(id)` | anyone | Reads. `proposal(id)` carries `commits`, the `approvals` and `rejections` revealed so far, and the status as of the current ledger time. |
 | `vote(proposal_id, member)` | anyone | Nothing if the member has not committed, `Committed(hash)` while sealed, `Revealed(choice)` after their reveal. |
 | `cancel_vote(proposal_id, member)` | anyone | Whether the member has voted to cancel. |
+| `spending()` | anyone | The spending cap's current period: `period_start`, `period_end`, `paid` and `remaining`. |
 
 `create` rejects:
 
@@ -143,6 +144,17 @@ An approved proposal is not paid at once. The reveal that brings the approvals u
 | `cancel` outside the delay: before approval, after the delay, or on a rejected or expired proposal | `CancelClosed` (321) |
 | Second cancel vote by the same member | `AlreadyVotedToCancel` (322) |
 
+## Spending cap
+
+`execute` pays a proposal only if the total already paid out in the current period plus the payment is at most `spend_cap`. Otherwise it refuses with `OverCap` (318) and changes nothing.
+
+- **Periods are fixed windows from creation**, not rolling: the first runs from the ledger time of the constructor for `spend_period` seconds, the next starts where it ends, and so on. A quiet stretch skips whole periods; the current one is always the window on that grid that contains the ledger time.
+- The total resets to 0 when a new period starts. Like the status, this is lazy: the contract works it out on the next read or `execute`.
+- A payment refused for the cap stays `Executable`. Anyone can try again once a later period has room, as long as the proposal has not expired by then. A single payment larger than the cap can never be executed and will expire.
+- `spending()` returns the current period's bounds, what has been paid out in it and what is left.
+
+The cap limits how much a compromised or colluding majority can pay out per period. It does not stop them; the delay and the cancel vote give the other members time to.
+
 ## Storage layout
 
 All state is in persistent storage.
@@ -155,14 +167,14 @@ All state is in persistent storage.
 | `Proposal(id)` | `Proposal`, including the commit, approval, rejection and cancel counts | `propose`, `commit`, `reveal`, `cancel`, `execute` |
 | `Vote(id, member)` | the member's sealed commitment, then their revealed choice | `commit`, `reveal` |
 | `CancelVote(id, member)` | `true` once the member has voted to cancel | `cancel` |
-| `Payout(period)` | total paid in a spend period (D3) | `execute` |
+| `Spent` | the start of the spend period of the last payout, and the total paid in it | constructor, `execute` |
 
 ## TTL strategy
 
 Persistent entries are archived when their TTL runs out. The contract keeps them alive in two ways:
 
 - **On every write**, the written entry is extended. If its TTL is below 30 days (518,400 ledgers), it goes back up to 120 days (2,073,600 ledgers).
-- **On every state-changing call** (constructor, `deposit`, `propose`, `commit`, `reveal`, `cancel`, `execute`), `Config`, `Members`, `NextProposalId` and the contract instance (which includes the wasm code) get the same extension.
+- **On every state-changing call** (constructor, `deposit`, `propose`, `commit`, `reveal`, `cancel`, `execute`), `Config`, `Members`, `NextProposalId`, `Spent` and the contract instance (which includes the wasm code) get the same extension.
 
 As a result, the treasury-wide entries always have at least 30 days left after the last state-changing call. Each proposal has at least 30 days left after it was last written. Reads do not extend anything, because simulated reads are never committed.
 
@@ -181,6 +193,7 @@ stellar contract extend --id <TREASURY> --key-xdr <KEY_XDR> --durability persist
 | `Config` | `AAAAEAAAAAEAAAABAAAADwAAAAZDb25maWcAAA==` |
 | `Members` | `AAAAEAAAAAEAAAABAAAADwAAAAdNZW1iZXJzAA==` |
 | `NextProposalId` | `AAAAEAAAAAEAAAABAAAADwAAAA5OZXh0UHJvcG9zYWxJZAAA` |
+| `Spent` | `AAAAEAAAAAEAAAABAAAADwAAAAVTcGVudAAAAA==` |
 | `Proposal(1)` | `AAAAEAAAAAEAAAACAAAADwAAAAhQcm9wb3NhbAAAAAUAAAAAAAAAAQ==` |
 
 For `Proposal(n)`, the key is `ScVal::Vec([Symbol("Proposal"), U64(n)])` encoded as base64 XDR. The last 8 bytes of the example above hold `n`.

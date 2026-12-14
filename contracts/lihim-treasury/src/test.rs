@@ -504,8 +504,8 @@ fn no_token_transfer_outside_execute() {
     fx.sac.mint(&outsider, &50);
 
     fx.t.deposit(&outsider, &50);
-    let id = fx.t.propose(&fx.member(0), &outsider, &1_050, &fx.memo());
-    let _ = fx.t.try_propose(&outsider, &outsider, &1_050, &fx.memo());
+    let id = fx.t.propose(&fx.member(0), &outsider, &1_000, &fx.memo());
+    let _ = fx.t.try_propose(&outsider, &outsider, &1_000, &fx.memo());
     fx.commit(id, 0, true);
     fx.commit(id, 1, true);
     let _ = fx.t.try_commit(&outsider, &id, &fx.salt(0));
@@ -514,6 +514,7 @@ fn no_token_transfer_outside_execute() {
     let _ = fx.t.proposal(&id);
     let _ = fx.t.vote(&id, &fx.member(0));
     let _ = fx.t.cancel_vote(&id, &fx.member(0));
+    let _ = fx.t.spending();
     let _ = fx.t.try_execute(&id);
     let _ = fx.t.try_cancel(&fx.member(2), &id);
     fx.at(VOTING_ENDS);
@@ -532,8 +533,8 @@ fn no_token_transfer_outside_execute() {
     assert_eq!(fx.t.balance(), 1_050);
     fx.at(EXECUTABLE);
     fx.t.execute(&id);
-    assert_eq!(fx.t.balance(), 0);
-    assert_eq!(fx.token.balance(&outsider), 1_050);
+    assert_eq!(fx.t.balance(), 50);
+    assert_eq!(fx.token.balance(&outsider), 1_000);
 }
 
 #[test]
@@ -1384,4 +1385,120 @@ fn final_outcomes_do_not_expire() {
     fx.at(EXPIRES + 1);
     assert_eq!(fx.status(cancelled), ProposalStatus::Cancelled);
     assert_eq!(fx.status(rejected), ProposalStatus::Rejected);
+}
+
+// ----------------------------------------------------------------------
+// LIH-13: spending cap
+// ----------------------------------------------------------------------
+
+const PERIOD: u64 = 7 * 86_400;
+const CAP: i128 = 1_000;
+
+/// Approves and readies one payment per amount, all created at NOW.
+fn ready_payments(fx: &Fx, to: &Address, amounts: &[i128]) -> std::vec::Vec<u64> {
+    let ids: std::vec::Vec<u64> = amounts.iter().map(|a| fx.propose(to, *a)).collect();
+    for id in &ids {
+        fx.commit(*id, 0, true);
+        fx.commit(*id, 1, true);
+    }
+    fx.at(VOTING_ENDS);
+    for id in &ids {
+        fx.reveal(*id, 0, true);
+        fx.reveal(*id, 1, true);
+    }
+    fx.at(EXECUTABLE);
+    ids
+}
+
+fn spending(period_start: u64, paid: i128) -> Spending {
+    Spending {
+        period_start,
+        period_end: period_start + PERIOD,
+        paid,
+        remaining: CAP - paid,
+    }
+}
+
+/// Payouts up to the cap succeed, exactly reaching it included, and
+/// `spending()` tracks them.
+#[test]
+fn payouts_up_to_the_cap_succeed() {
+    let fx = Fx::new();
+    fx.fund(5_000);
+    let to = Address::generate(&fx.env);
+    assert_eq!(fx.t.spending(), spending(NOW, 0));
+    let ids = ready_payments(&fx, &to, &[600, 400]);
+    fx.t.execute(&ids[0]);
+    assert_eq!(fx.t.spending(), spending(NOW, 600));
+    fx.t.execute(&ids[1]);
+    assert_eq!(fx.t.spending(), spending(NOW, CAP));
+    assert_eq!(fx.token.balance(&to), CAP);
+}
+
+/// SOW refusal #9. A payment over what is left of the cap is refused and
+/// stays executable; it goes through once the next period starts.
+#[test]
+fn execution_over_the_period_cap_is_refused() {
+    let fx = Fx::new();
+    fx.fund(5_000);
+    let to = Address::generate(&fx.env);
+    let ids = ready_payments(&fx, &to, &[700, 301]);
+    fx.t.execute(&ids[0]);
+    assert_eq!(fx.t.try_execute(&ids[1]), Err(Ok(Error::OverCap)));
+    assert_eq!(fx.status(ids[1]), ProposalStatus::Executable);
+    assert_eq!(fx.t.spending(), spending(NOW, 700));
+    assert_eq!(fx.token.balance(&to), 700);
+
+    // The last second of the first period still has only 300 left.
+    fx.at(NOW + PERIOD - 1);
+    assert_eq!(fx.t.try_execute(&ids[1]), Err(Ok(Error::OverCap)));
+
+    fx.at(NOW + PERIOD);
+    assert_eq!(fx.t.spending(), spending(NOW + PERIOD, 0));
+    fx.t.execute(&ids[1]);
+    assert_eq!(fx.t.spending(), spending(NOW + PERIOD, 301));
+    assert_eq!(fx.token.balance(&to), 1_001);
+}
+
+/// A payment that never fits under the cap is refused until it expires.
+#[test]
+fn over_cap_payment_expires_if_never_executed() {
+    let fx = Fx::new();
+    fx.fund(5_000);
+    let ids = ready_payments(&fx, &Address::generate(&fx.env), &[CAP + 1]);
+    assert_eq!(fx.t.try_execute(&ids[0]), Err(Ok(Error::OverCap)));
+    fx.at(EXPIRES - 1);
+    assert_eq!(fx.t.try_execute(&ids[0]), Err(Ok(Error::OverCap)));
+    fx.at(EXPIRES);
+    assert_eq!(fx.t.try_execute(&ids[0]), Err(Ok(Error::ProposalExpired)));
+    assert_eq!(fx.t.balance(), 5_000);
+}
+
+/// Periods are fixed windows from creation, not rolling: a quiet stretch
+/// skips whole periods and the current one starts on the grid.
+#[test]
+fn periods_are_fixed_windows_from_creation() {
+    let fx = Fx::new();
+    fx.fund(5_000);
+    let to = Address::generate(&fx.env);
+    let ids = ready_payments(&fx, &to, &[1_000, 1_000]);
+    fx.t.execute(&ids[0]);
+    // Three periods and a bit later; the window that contains now.
+    let later = NOW + 3 * PERIOD + 5;
+    fx.at(later);
+    let ids2 = {
+        let id = fx.propose(&to, 1_000);
+        fx.commit(id, 0, true);
+        fx.commit(id, 1, true);
+        fx.at(later + VOTING_WINDOW);
+        fx.reveal(id, 0, true);
+        fx.reveal(id, 1, true);
+        fx.at(later + VOTING_WINDOW + DELAY);
+        id
+    };
+    assert_eq!(fx.t.spending(), spending(NOW + 3 * PERIOD, 0));
+    fx.t.execute(&ids2);
+    assert_eq!(fx.t.spending(), spending(NOW + 3 * PERIOD, 1_000));
+    // The second payment of the first batch has expired by now.
+    assert_eq!(fx.status(ids[1]), ProposalStatus::Expired);
 }

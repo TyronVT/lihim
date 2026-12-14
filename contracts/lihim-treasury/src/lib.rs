@@ -18,8 +18,10 @@
 //! - An approved proposal waits out an execution delay. During the delay any
 //!   member can vote to cancel it; reaching the cancel quorum stops it for
 //!   good. Once the delay is over, anyone can execute it until it expires.
+//! - A payment executes only if it fits under the spending cap: the total
+//!   paid in the current period plus the payment may not exceed it.
 //!
-//! The spending cap and configuration changes arrive later in D3.
+//! Configuration changes arrive later in D3.
 //! Their settings are validated and stored now so the config never changes
 //! shape.
 //!
@@ -64,6 +66,8 @@ pub enum Error {
     CommitmentMismatch = 316,
     /// Execute before the execution delay is over.
     InDelay = 317,
+    /// Execute of a payment that would take the period's total over the cap.
+    OverCap = 318,
     /// Execute of a proposal the members cancelled.
     ProposalCancelled = 319,
     /// Execute after the proposal's expiry.
@@ -177,6 +181,27 @@ pub enum Vote {
     Revealed(bool),
 }
 
+/// The spending cap's current period, as returned by `spending()`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Spending {
+    /// Periods are fixed windows of `spend_period`, counted from creation.
+    pub period_start: u64,
+    pub period_end: u64,
+    /// Paid out by proposals executed in this period.
+    pub paid: i128,
+    /// What may still be paid out in this period.
+    pub remaining: i128,
+}
+
+/// What `Spent` stores: the period the last payout fell in and its total.
+#[contracttype]
+#[derive(Clone)]
+struct PeriodTotal {
+    start: u64,
+    paid: i128,
+}
+
 #[contracttype]
 #[derive(Clone)]
 enum DataKey {
@@ -186,6 +211,7 @@ enum DataKey {
     Proposal(u64),
     Vote(u64, Address),
     CancelVote(u64, Address),
+    Spent,
 }
 
 #[contractevent(topics = ["deposit"], data_format = "vec")]
@@ -272,6 +298,11 @@ impl LihimTreasury {
         set_persistent(&env, &DataKey::Config, &config);
         set_persistent(&env, &DataKey::Members, &members);
         set_persistent(&env, &DataKey::NextProposalId, &1u64);
+        let first = PeriodTotal {
+            start: env.ledger().timestamp(),
+            paid: 0,
+        };
+        set_persistent(&env, &DataKey::Spent, &first);
         bump_instance(&env);
     }
 
@@ -499,6 +530,9 @@ impl LihimTreasury {
             ProposalStatus::Expired => return Err(Error::ProposalExpired),
             _ => return Err(Error::NotExecutable),
         }
+        match &proposal.kind {
+            ProposalKind::Payment(Payment { amount, .. }) => charge_cap(&env, *amount)?,
+        }
         // Mark executed before paying so a proposal can never pay twice.
         proposal.status = ProposalStatus::Executed;
         set_persistent(&env, &DataKey::Proposal(proposal_id), &proposal);
@@ -538,6 +572,19 @@ impl LihimTreasury {
     /// The proposal with its status as of the current ledger time.
     pub fn proposal(env: Env, proposal_id: u64) -> Result<Proposal, Error> {
         load_proposal(&env, proposal_id)
+    }
+
+    /// The spending cap's current period: its bounds, what has been paid out
+    /// in it and what is left.
+    pub fn spending(env: Env) -> Spending {
+        let config = load_config(&env);
+        let period = period_now(&env, &config);
+        Spending {
+            period_start: period.start,
+            period_end: period.start.saturating_add(config.spend_period),
+            paid: period.paid,
+            remaining: (config.spend_cap - period.paid).max(0),
+        }
     }
 
     /// Whether `member` has voted to cancel a proposal.
@@ -686,6 +733,33 @@ fn tally_at(p: &Proposal, now: u64) -> ProposalStatus {
     }
 }
 
+/// The current spend period and its total. Periods are fixed windows of
+/// `spend_period` from creation; once the stored one is over, the window
+/// that contains `now` starts from zero.
+fn period_now(env: &Env, config: &Config) -> PeriodTotal {
+    let mut period: PeriodTotal = env.storage().persistent().get(&DataKey::Spent).unwrap();
+    let elapsed = env.ledger().timestamp().saturating_sub(period.start);
+    if elapsed >= config.spend_period {
+        period.start += elapsed - elapsed % config.spend_period;
+        period.paid = 0;
+    }
+    period
+}
+
+/// Adds `amount` to the current period's total, or refuses it if that would
+/// pass the cap. A refused payment stays Executable: it can go through once a
+/// later period has room, unless it expires first.
+fn charge_cap(env: &Env, amount: i128) -> Result<(), Error> {
+    let config = load_config(env);
+    let mut period = period_now(env, &config);
+    if period.paid + amount > config.spend_cap {
+        return Err(Error::OverCap);
+    }
+    period.paid += amount;
+    set_persistent(env, &DataKey::Spent, &period);
+    Ok(())
+}
+
 fn token_client(env: &Env) -> token::Client<'_> {
     token::Client::new(env, &load_config(env).token)
 }
@@ -709,7 +783,12 @@ fn bump_instance(env: &Env) {
 
 /// Every state-changing call keeps the treasury-wide entries alive.
 fn bump_core(env: &Env) {
-    for key in [DataKey::Config, DataKey::Members, DataKey::NextProposalId] {
+    for key in [
+        DataKey::Config,
+        DataKey::Members,
+        DataKey::NextProposalId,
+        DataKey::Spent,
+    ] {
         bump(env, &key);
     }
     bump_instance(env);
