@@ -23,6 +23,8 @@ stellar contract build        # target/wasm32v1-none/release/lihim_treasury.wasm
 
 The sealed approvals were run on Testnet with `scripts/week2-check.mjs`; results are in [WEEK2-CHECK.md](WEEK2-CHECK.md). [D2-CHECKLIST.md](D2-CHECKLIST.md) maps each sealed-approval feature and refusal case to its test.
 
+The spending safeguards were run on Testnet with `scripts/week3-check.mjs`; results are in [WEEK3-CHECK.md](WEEK3-CHECK.md).
+
 ## Interface
 
 | Function | Who | What |
