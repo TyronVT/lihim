@@ -20,6 +20,9 @@ const VOTING_WINDOW: u64 = 3_600;
 const REVEAL_WINDOW: u64 = 1_800;
 const VOTING_ENDS: u64 = NOW + VOTING_WINDOW;
 const REVEAL_ENDS: u64 = VOTING_ENDS + REVEAL_WINDOW;
+const DELAY: u64 = 86_400;
+/// `Fx::approve` approves at VOTING_ENDS, so the delay ends here.
+const EXECUTABLE: u64 = VOTING_ENDS + DELAY;
 
 fn config(token: &Address) -> Config {
     Config {
@@ -30,7 +33,7 @@ fn config(token: &Address) -> Config {
         spend_period: 7 * 86_400,
         voting_window: VOTING_WINDOW,
         reveal_window: REVEAL_WINDOW,
-        execution_delay: 86_400,
+        execution_delay: DELAY,
         expiry: 7 * 86_400,
     }
 }
@@ -116,6 +119,12 @@ impl Fx {
         self.at(VOTING_ENDS);
         self.reveal(id, 0, true);
         self.reveal(id, 1, true);
+    }
+
+    /// `approve`, then wait out the execution delay.
+    fn ready(&self, id: u64) {
+        self.approve(id);
+        self.at(EXECUTABLE);
     }
 
     fn status(&self, id: u64) -> ProposalStatus {
@@ -355,12 +364,16 @@ fn member_proposes_and_event_is_emitted() {
             }),
             memo_hash: fx.memo(),
             threshold: 2,
+            cancel_quorum: 2,
+            execution_delay: DELAY,
             created_at: NOW,
             voting_ends: VOTING_ENDS,
             reveal_ends: REVEAL_ENDS,
             commits: 0,
             approvals: 0,
             rejections: 0,
+            approved_at: 0,
+            cancels: 0,
             status: ProposalStatus::Voting,
         }
     );
@@ -429,7 +442,7 @@ fn anyone_executes_an_approved_proposal_without_member_auth() {
     fx.fund(1_000);
     let to = Address::generate(&fx.env);
     let id = fx.propose(&to, 400);
-    fx.approve(id);
+    fx.ready(id);
 
     // Enforce auth with no signatures at all: execute must still succeed.
     fx.env.set_auths(&[]);
@@ -459,7 +472,7 @@ fn proposal_cannot_be_executed_twice() {
     fx.fund(1_000);
     let to = Address::generate(&fx.env);
     let id = fx.propose(&to, 400);
-    fx.approve(id);
+    fx.ready(id);
     fx.t.execute(&id);
     assert_eq!(fx.t.try_execute(&id), Err(Ok(Error::NotExecutable)));
     assert_eq!(fx.token.balance(&to), 400);
@@ -497,7 +510,9 @@ fn no_token_transfer_outside_execute() {
     let _ = fx.t.members();
     let _ = fx.t.proposal(&id);
     let _ = fx.t.vote(&id, &fx.member(0));
+    let _ = fx.t.cancel_vote(&id, &fx.member(0));
     let _ = fx.t.try_execute(&id);
+    let _ = fx.t.try_cancel(&fx.member(2), &id);
     fx.at(VOTING_ENDS);
     fx.reveal(id, 0, true);
     let _ = fx.t.try_reveal(&outsider, &id, &true, &fx.salt(0));
@@ -505,10 +520,14 @@ fn no_token_transfer_outside_execute() {
     assert_eq!(fx.t.balance(), 1_050);
     assert_eq!(fx.token.balance(&outsider), 0);
 
-    // Approval alone moves nothing either.
+    // Approval alone moves nothing either, nor does a cancel vote.
     fx.reveal(id, 1, true);
     assert_eq!(fx.status(id), ProposalStatus::Approved);
+    fx.t.cancel(&fx.member(2), &id);
+    let _ = fx.t.try_cancel(&outsider, &id);
+    let _ = fx.t.try_execute(&id);
     assert_eq!(fx.t.balance(), 1_050);
+    fx.at(EXECUTABLE);
     fx.t.execute(&id);
     assert_eq!(fx.t.balance(), 0);
     assert_eq!(fx.token.balance(&outsider), 1_050);
@@ -520,10 +539,10 @@ fn execute_beyond_balance_fails_and_changes_nothing() {
     fx.fund(100);
     let to = Address::generate(&fx.env);
     let id = fx.propose(&to, 400);
-    fx.approve(id);
+    fx.ready(id);
     assert!(fx.t.try_execute(&id).is_err());
     assert_eq!(fx.t.balance(), 100);
-    assert_eq!(fx.t.proposal(&id).status, ProposalStatus::Approved);
+    assert_eq!(fx.t.proposal(&id).status, ProposalStatus::Executable);
 }
 
 // ----------------------------------------------------------------------
@@ -996,6 +1015,8 @@ fn exactly_m_revealed_approvals_approve_the_proposal() {
         ]
     );
     assert_eq!(fx.status(id), ProposalStatus::Approved);
+    assert_eq!(fx.t.proposal(&id).approved_at, VOTING_ENDS);
+    fx.at(EXECUTABLE);
     fx.t.execute(&id);
     assert_eq!(fx.token.balance(&to), 400);
 }
@@ -1085,14 +1106,17 @@ fn late_reveals_are_recorded_without_changing_the_outcome() {
     fx.at(VOTING_ENDS);
     fx.reveal(id, 0, true);
     fx.reveal(id, 1, true);
-    fx.t.execute(&id);
 
+    fx.at(VOTING_ENDS + 10);
     fx.reveal(id, 2, false);
     let p = fx.t.proposal(&id);
     assert_eq!((p.approvals, p.rejections), (2, 1));
-    assert_eq!(p.status, ProposalStatus::Executed);
+    assert_eq!(p.status, ProposalStatus::Approved);
+    // The late reveal does not restart the delay.
+    assert_eq!(p.approved_at, VOTING_ENDS);
     assert_eq!(fx.t.vote(&id, &fx.member(2)), Some(Vote::Revealed(false)));
-    fx.at(REVEAL_ENDS);
+    fx.at(EXECUTABLE);
+    fx.t.execute(&id);
     assert_eq!(fx.status(id), ProposalStatus::Executed);
 }
 
@@ -1106,6 +1130,198 @@ fn approval_survives_the_reveal_deadline() {
     fx.approve(id);
     fx.at(REVEAL_ENDS + 1);
     assert_eq!(fx.status(id), ProposalStatus::Approved);
+    fx.at(EXECUTABLE);
     fx.t.execute(&id);
     assert_eq!(fx.token.balance(&to), 400);
+}
+
+// ----------------------------------------------------------------------
+// LIH-14: execution delay and cancel vote
+// ----------------------------------------------------------------------
+
+/// SOW refusal #8, and the boundary: the last second of the delay is refused,
+/// the second it ends is accepted.
+#[test]
+fn execute_during_the_delay_is_refused_and_succeeds_when_it_ends() {
+    let fx = Fx::new();
+    fx.fund(1_000);
+    let to = Address::generate(&fx.env);
+    let id = fx.propose(&to, 400);
+    fx.approve(id);
+    assert_eq!(fx.t.try_execute(&id), Err(Ok(Error::InDelay)));
+    fx.at(EXECUTABLE - 1);
+    assert_eq!(fx.status(id), ProposalStatus::Approved);
+    assert_eq!(fx.t.try_execute(&id), Err(Ok(Error::InDelay)));
+    assert_eq!(fx.t.balance(), 1_000);
+
+    fx.at(EXECUTABLE);
+    assert_eq!(fx.status(id), ProposalStatus::Executable);
+    fx.t.execute(&id);
+    assert_eq!(fx.token.balance(&to), 400);
+}
+
+/// Reaching the cancel quorum (2) cancels the proposal and says so.
+#[test]
+fn cancel_votes_reaching_the_quorum_cancel_the_proposal() {
+    let fx = Fx::new();
+    fx.fund(1_000);
+    let id = fx.propose(&Address::generate(&fx.env), 400);
+    fx.approve(id);
+
+    fx.t.cancel(&fx.member(2), &id);
+    let events = fx.env.events().all().filter_by_contract(&fx.t.address);
+    let auths = fx.env.auths();
+    assert_eq!(
+        events,
+        vec![
+            &fx.env,
+            (
+                fx.t.address.clone(),
+                (Symbol::new(&fx.env, "cancel_vote"), id).into_val(&fx.env),
+                Vec::<Val>::from_array(
+                    &fx.env,
+                    [fx.member(2).into_val(&fx.env), 1u32.into_val(&fx.env)]
+                )
+                .into_val(&fx.env),
+            )
+        ]
+    );
+    // The vote is signed by the member casting it.
+    assert_eq!(
+        auths,
+        std::vec![(
+            fx.member(2),
+            AuthorizedInvocation {
+                function: AuthorizedFunction::Contract((
+                    fx.t.address.clone(),
+                    Symbol::new(&fx.env, "cancel"),
+                    (fx.member(2), id).into_val(&fx.env),
+                )),
+                sub_invocations: std::vec![],
+            }
+        )]
+    );
+    assert_eq!(fx.status(id), ProposalStatus::Approved);
+    assert!(fx.t.cancel_vote(&id, &fx.member(2)));
+    assert!(!fx.t.cancel_vote(&id, &fx.member(1)));
+
+    // A member who approved can still change course and cancel.
+    fx.at(EXECUTABLE - 1);
+    fx.t.cancel(&fx.member(0), &id);
+    let events = fx.env.events().all().filter_by_contract(&fx.t.address);
+    assert_eq!(
+        events,
+        vec![
+            &fx.env,
+            (
+                fx.t.address.clone(),
+                (Symbol::new(&fx.env, "cancel_vote"), id).into_val(&fx.env),
+                Vec::<Val>::from_array(
+                    &fx.env,
+                    [fx.member(0).into_val(&fx.env), 2u32.into_val(&fx.env)]
+                )
+                .into_val(&fx.env),
+            ),
+            (
+                fx.t.address.clone(),
+                (Symbol::new(&fx.env, "cancelled"), id).into_val(&fx.env),
+                Vec::<Val>::from_array(&fx.env, [2u32.into_val(&fx.env)]).into_val(&fx.env),
+            )
+        ]
+    );
+    assert_eq!(fx.status(id), ProposalStatus::Cancelled);
+    assert_eq!(fx.t.proposal(&id).cancels, 2);
+}
+
+/// SOW refusal #10: a cancelled proposal can never be executed.
+#[test]
+fn cancelled_proposal_cannot_be_executed() {
+    let fx = Fx::new();
+    fx.fund(1_000);
+    let to = Address::generate(&fx.env);
+    let id = fx.propose(&to, 400);
+    fx.approve(id);
+    fx.t.cancel(&fx.member(1), &id);
+    fx.t.cancel(&fx.member(2), &id);
+    assert_eq!(fx.t.try_execute(&id), Err(Ok(Error::ProposalCancelled)));
+    fx.at(EXECUTABLE + 1);
+    assert_eq!(fx.status(id), ProposalStatus::Cancelled);
+    assert_eq!(fx.t.try_execute(&id), Err(Ok(Error::ProposalCancelled)));
+    assert_eq!(fx.t.balance(), 1_000);
+    assert_eq!(fx.token.balance(&to), 0);
+}
+
+/// One cancel vote is below the quorum: the payment still goes through.
+#[test]
+fn cancel_votes_below_the_quorum_do_not_stop_the_payment() {
+    let fx = Fx::new();
+    fx.fund(1_000);
+    let to = Address::generate(&fx.env);
+    let id = fx.propose(&to, 400);
+    fx.approve(id);
+    fx.t.cancel(&fx.member(2), &id);
+    fx.at(EXECUTABLE);
+    assert_eq!(fx.status(id), ProposalStatus::Executable);
+    fx.t.execute(&id);
+    assert_eq!(fx.token.balance(&to), 400);
+}
+
+#[test]
+fn only_members_vote_to_cancel_and_only_once() {
+    let fx = Fx::new();
+    let id = fx.propose(&Address::generate(&fx.env), 400);
+    fx.approve(id);
+    let outsider = Address::generate(&fx.env);
+    assert_eq!(fx.t.try_cancel(&outsider, &id), Err(Ok(Error::NotMember)));
+    fx.t.cancel(&fx.member(2), &id);
+    assert_eq!(
+        fx.t.try_cancel(&fx.member(2), &id),
+        Err(Ok(Error::AlreadyVotedToCancel))
+    );
+    assert_eq!(fx.t.proposal(&id).cancels, 1);
+    assert_eq!(fx.status(id), ProposalStatus::Approved);
+    assert_eq!(
+        fx.t.try_cancel(&fx.member(0), &42),
+        Err(Ok(Error::ProposalNotFound))
+    );
+}
+
+/// Cancel votes are accepted only during the delay: not while the vote is
+/// still open, not on a rejected proposal, and not once the delay is over.
+#[test]
+fn cancel_outside_the_delay_is_refused() {
+    let fx = Fx::new();
+    let id = fx.propose(&Address::generate(&fx.env), 400);
+    let rejected = fx.propose(&Address::generate(&fx.env), 400);
+    assert_eq!(
+        fx.t.try_cancel(&fx.member(2), &id),
+        Err(Ok(Error::CancelClosed))
+    );
+    fx.approve(id);
+    assert_eq!(fx.status(rejected), ProposalStatus::Rejected);
+    assert_eq!(
+        fx.t.try_cancel(&fx.member(2), &rejected),
+        Err(Ok(Error::CancelClosed))
+    );
+    fx.at(EXECUTABLE);
+    assert_eq!(
+        fx.t.try_cancel(&fx.member(2), &id),
+        Err(Ok(Error::CancelClosed))
+    );
+    assert_eq!(fx.t.proposal(&id).cancels, 0);
+    assert!(!fx.t.cancel_vote(&id, &fx.member(2)));
+}
+
+/// A contract-account member votes to cancel through its own `__check_auth`.
+#[test]
+fn contract_account_member_cancels_through_check_auth() {
+    let w = WalletFx::new();
+    let fx = &w.fx;
+    let id = fx.propose(&Address::generate(&fx.env), 100);
+    fx.approve(id);
+    fx.at(VOTING_ENDS + 1);
+    let args = (w.wallet.clone(), id).into_val(&fx.env);
+    fx.env.set_auths(&[w.auth_entry(&w.key, "cancel", args)]);
+    fx.t.cancel(&w.wallet, &id);
+    assert!(fx.t.cancel_vote(&id, &w.wallet));
 }

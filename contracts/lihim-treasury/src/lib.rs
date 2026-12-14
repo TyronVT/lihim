@@ -15,9 +15,13 @@
 //!   A proposal is approved only when M approvals have been revealed. A
 //!   commitment that is never revealed is an abstention.
 //!
-//! The spending cap, execution delay, cancel vote, expiry and configuration
-//! changes arrive in D3. Their settings are validated and stored now so the
-//! config never changes shape.
+//! - An approved proposal waits out an execution delay. During the delay any
+//!   member can vote to cancel it; reaching the cancel quorum stops it for
+//!   good. Once the delay is over, anyone can execute it.
+//!
+//! The spending cap, expiry and configuration changes arrive later in D3.
+//! Their settings are validated and stored now so the config never changes
+//! shape.
 //!
 //! Storage and TTL: see README.md.
 
@@ -58,6 +62,13 @@ pub enum Error {
     NotCommitted = 314,
     AlreadyRevealed = 315,
     CommitmentMismatch = 316,
+    /// Execute before the execution delay is over.
+    InDelay = 317,
+    /// Execute of a proposal the members cancelled.
+    ProposalCancelled = 319,
+    /// Cancel vote outside the execution delay.
+    CancelClosed = 321,
+    AlreadyVotedToCancel = 322,
 }
 
 /// Treasury settings. Durations are in seconds of ledger time.
@@ -97,8 +108,8 @@ pub enum ProposalKind {
     Payment(Payment),
 }
 
-/// Voting and Revealing follow the clock; the rest are final outcomes. See
-/// `status_at`. D3 adds the delay, cancellation and expiry.
+/// Voting, Revealing, Approved and Executable follow the clock; Rejected,
+/// Executed and Cancelled are final. See `status_at`.
 #[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProposalStatus {
@@ -106,11 +117,16 @@ pub enum ProposalStatus {
     Voting,
     /// Voting has closed; members may reveal and the outcome is still open.
     Revealing,
-    /// At least `threshold` approvals were revealed.
+    /// At least `threshold` approvals were revealed. The execution delay is
+    /// running: members may vote to cancel, nobody may execute yet.
     Approved,
+    /// The delay is over and the proposal can be executed.
+    Executable,
     /// `threshold` approvals were not, or can no longer be, revealed.
     Rejected,
     Executed,
+    /// Cancel votes reached the cancel quorum during the delay.
+    Cancelled,
 }
 
 #[contracttype]
@@ -120,8 +136,12 @@ pub struct Proposal {
     pub proposer: Address,
     pub kind: ProposalKind,
     pub memo_hash: BytesN<32>,
-    /// M: revealed approvals this proposal needs. Fixed when it is created.
+    /// M: revealed approvals this proposal needs. Like the cancel quorum and
+    /// the delay below, fixed when the proposal is created.
     pub threshold: u32,
+    /// Cancel votes that stop this proposal during its delay.
+    pub cancel_quorum: u32,
+    pub execution_delay: u64,
     pub created_at: u64,
     /// Commits are accepted before this time, reveals from it.
     pub voting_ends: u64,
@@ -133,6 +153,11 @@ pub struct Proposal {
     /// Revealed approvals and rejections. Both are 0 until reveals open.
     pub approvals: u32,
     pub rejections: u32,
+    /// When the approving reveal landed, 0 until then. The delay runs from
+    /// here: executable from `approved_at + execution_delay`.
+    pub approved_at: u64,
+    /// Cancel votes cast during the delay.
+    pub cancels: u32,
     pub status: ProposalStatus,
 }
 
@@ -153,6 +178,7 @@ enum DataKey {
     NextProposalId,
     Proposal(u64),
     Vote(u64, Address),
+    CancelVote(u64, Address),
 }
 
 #[contractevent(topics = ["deposit"], data_format = "vec")]
@@ -197,6 +223,23 @@ pub struct Approved {
     #[topic]
     pub id: u64,
     pub approvals: u32,
+}
+
+/// One member's cancel vote, with the running count.
+#[contractevent(topics = ["cancel_vote"], data_format = "vec")]
+pub struct CancelVoted {
+    #[topic]
+    pub id: u64,
+    pub member: Address,
+    pub cancels: u32,
+}
+
+/// Published by the cancel vote that reaches the cancel quorum.
+#[contractevent(topics = ["cancelled"], data_format = "vec")]
+pub struct Cancelled {
+    #[topic]
+    pub id: u64,
+    pub cancels: u32,
 }
 
 #[contractevent(topics = ["executed"], data_format = "vec")]
@@ -271,12 +314,16 @@ impl LihimTreasury {
             }),
             memo_hash: memo_hash.clone(),
             threshold: config.threshold,
+            cancel_quorum: config.cancel_quorum,
+            execution_delay: config.execution_delay,
             created_at: now,
             voting_ends,
             reveal_ends: voting_ends + config.reveal_window,
             commits: 0,
             approvals: 0,
             rejections: 0,
+            approved_at: 0,
+            cancels: 0,
             status: ProposalStatus::Voting,
         };
         set_persistent(&env, &DataKey::Proposal(id), &proposal);
@@ -331,7 +378,7 @@ impl LihimTreasury {
     /// A member opens their sealed vote with the choice and salt they
     /// committed to. Accepted from the moment voting closes until the reveal
     /// deadline, once per member. The reveal that brings the approvals up to
-    /// the threshold approves the proposal.
+    /// the threshold approves the proposal and starts its execution delay.
     pub fn reveal(
         env: Env,
         member: Address,
@@ -365,8 +412,15 @@ impl LihimTreasury {
         } else {
             proposal.rejections += 1;
         }
-        let before = proposal.status;
+        let was_open = matches!(
+            proposal.status,
+            ProposalStatus::Voting | ProposalStatus::Revealing
+        );
         proposal.status = status_at(&proposal, now);
+        let approved_now = was_open && proposal.status == ProposalStatus::Approved;
+        if approved_now {
+            proposal.approved_at = now;
+        }
         set_persistent(&env, &DataKey::Proposal(proposal_id), &proposal);
         bump_core(&env);
 
@@ -376,7 +430,7 @@ impl LihimTreasury {
             approve,
         }
         .publish(&env);
-        if proposal.status == ProposalStatus::Approved && before != ProposalStatus::Approved {
+        if approved_now {
             Approved {
                 id: proposal_id,
                 approvals: proposal.approvals,
@@ -386,13 +440,55 @@ impl LihimTreasury {
         Ok(())
     }
 
-    /// Pay out an approved proposal. Anyone may call it: the group decided
-    /// when it approved the proposal, so no member signature is needed here.
-    /// This is the only place tokens leave the treasury.
-    pub fn execute(env: Env, proposal_id: u64) -> Result<(), Error> {
+    /// A member votes to cancel an approved proposal during its execution
+    /// delay. One vote per member per proposal. The vote that reaches the
+    /// proposal's cancel quorum cancels it for good.
+    pub fn cancel(env: Env, member: Address, proposal_id: u64) -> Result<(), Error> {
+        member.require_auth();
+        require_member(&env, &member)?;
         let mut proposal = load_proposal(&env, proposal_id)?;
         if proposal.status != ProposalStatus::Approved {
-            return Err(Error::NotExecutable);
+            return Err(Error::CancelClosed);
+        }
+        let key = DataKey::CancelVote(proposal_id, member.clone());
+        if env.storage().persistent().has(&key) {
+            return Err(Error::AlreadyVotedToCancel);
+        }
+        set_persistent(&env, &key, &true);
+        proposal.cancels += 1;
+        if proposal.cancels >= proposal.cancel_quorum {
+            proposal.status = ProposalStatus::Cancelled;
+        }
+        set_persistent(&env, &DataKey::Proposal(proposal_id), &proposal);
+        bump_core(&env);
+
+        CancelVoted {
+            id: proposal_id,
+            member,
+            cancels: proposal.cancels,
+        }
+        .publish(&env);
+        if proposal.status == ProposalStatus::Cancelled {
+            Cancelled {
+                id: proposal_id,
+                cancels: proposal.cancels,
+            }
+            .publish(&env);
+        }
+        Ok(())
+    }
+
+    /// Pay out a proposal whose execution delay is over. Anyone may call it:
+    /// the group decided when it approved the proposal, so no member
+    /// signature is needed here. This is the only place tokens leave the
+    /// treasury.
+    pub fn execute(env: Env, proposal_id: u64) -> Result<(), Error> {
+        let mut proposal = load_proposal(&env, proposal_id)?;
+        match proposal.status {
+            ProposalStatus::Executable => {}
+            ProposalStatus::Approved => return Err(Error::InDelay),
+            ProposalStatus::Cancelled => return Err(Error::ProposalCancelled),
+            _ => return Err(Error::NotExecutable),
         }
         // Mark executed before paying so a proposal can never pay twice.
         proposal.status = ProposalStatus::Executed;
@@ -433,6 +529,13 @@ impl LihimTreasury {
     /// The proposal with its status as of the current ledger time.
     pub fn proposal(env: Env, proposal_id: u64) -> Result<Proposal, Error> {
         load_proposal(&env, proposal_id)
+    }
+
+    /// Whether `member` has voted to cancel a proposal.
+    pub fn cancel_vote(env: Env, proposal_id: u64, member: Address) -> bool {
+        env.storage()
+            .persistent()
+            .has(&DataKey::CancelVote(proposal_id, member))
     }
 
     /// `member`'s vote on a proposal, or `None` if they have not committed.
@@ -536,13 +639,27 @@ fn load_proposal(env: &Env, proposal_id: u64) -> Result<Proposal, Error> {
 }
 
 /// A proposal's status at `now`, from its stored status, counts and windows.
-/// It is a pure function of those, so every caller gets the same answer.
-/// Outcomes are final: once Approved, Rejected or Executed, nothing here
-/// changes it.
+/// It is a pure function of those, so every caller gets the same answer, and
+/// applying it twice changes nothing. Rejected, Executed and Cancelled are
+/// final; an approval is final too, and from then on only the clock moves
+/// the status along.
 pub fn status_at(p: &Proposal, now: u64) -> ProposalStatus {
-    if !matches!(p.status, ProposalStatus::Voting | ProposalStatus::Revealing) {
-        p.status
-    } else if p.approvals >= p.threshold {
+    match p.status {
+        ProposalStatus::Voting | ProposalStatus::Revealing => tally_at(p, now),
+        ProposalStatus::Approved | ProposalStatus::Executable => {
+            if now < p.approved_at.saturating_add(p.execution_delay) {
+                ProposalStatus::Approved
+            } else {
+                ProposalStatus::Executable
+            }
+        }
+        final_status => final_status,
+    }
+}
+
+/// The outcome of the vote at `now`, before any approval is recorded.
+fn tally_at(p: &Proposal, now: u64) -> ProposalStatus {
+    if p.approvals >= p.threshold {
         ProposalStatus::Approved
     } else if now < p.voting_ends {
         ProposalStatus::Voting

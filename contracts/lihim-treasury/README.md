@@ -2,7 +2,7 @@
 
 A Soroban contract for shared group funds. A group of 2–20 members, which can be G accounts or contract accounts (C addresses), holds one Stellar Asset Contract token. Members propose payments, and tokens leave the contract only through `execute` on an approved proposal. The contract has no admin and no upgrade entrypoint.
 
-Status: D1 (treasury core) and D2 (sealed commit-reveal approvals). The spending cap, execution delay, cancel vote, expiry and configuration changes arrive in D3. Their settings are already validated and stored at creation, so until D3 an approved proposal can be executed straight away.
+Status: D1 (treasury core), D2 (sealed commit-reveal approvals) and, from D3, the execution delay with its cancel vote. The spending cap, expiry and configuration changes arrive later in D3; their settings are already validated and stored at creation.
 
 Testnet only, test tokens only. This contract is not audited and not production-ready.
 
@@ -32,9 +32,11 @@ The sealed approvals were run on Testnet with `scripts/week2-check.mjs`; results
 | `propose(member, recipient, amount, memo_hash)` | member, signed | Creates a payment proposal. The voting window comes from the config. Returns the id (1, 2, …). Emits `proposed`. |
 | `commit(member, proposal_id, commitment)` | member, signed | Stores the member's sealed vote while the voting window is open. One per member per proposal. Emits `committed` with the member and the running count, never the choice. |
 | `reveal(member, proposal_id, approve, salt)` | member, signed | Opens the member's sealed vote from `voting_ends` until `reveal_ends`. The contract recomputes the commitment and counts the choice once. Emits `revealed` with the member and the choice, and `approved` when this reveal brings the approvals up to M. |
-| `execute(proposal_id)` | anyone, no signature | Pays an approved proposal once. Emits `executed`. |
+| `cancel(member, proposal_id)` | member, signed | Votes to cancel an approved proposal during its execution delay. One vote per member. Emits `cancel_vote` with the member and the running count, and `cancelled` when the count reaches the cancel quorum. |
+| `execute(proposal_id)` | anyone, no signature | Pays a proposal once its execution delay is over. Emits `executed`. |
 | `config()`, `members()`, `balance()`, `proposal(id)` | anyone | Reads. `proposal(id)` carries `commits`, the `approvals` and `rejections` revealed so far, and the status as of the current ledger time. |
 | `vote(proposal_id, member)` | anyone | Nothing if the member has not committed, `Committed(hash)` while sealed, `Revealed(choice)` after their reveal. |
+| `cancel_vote(proposal_id, member)` | anyone | Whether the member has voted to cancel. |
 
 `create` rejects:
 
@@ -64,9 +66,11 @@ Sealed, not anonymous: who committed is public the whole time. What stays hidden
 |---|---|
 | `Voting` | The voting window is open. |
 | `Revealing` | Voting has closed and the outcome is still open. |
-| `Approved` | At least M approvals were revealed. Only this status can be executed. |
+| `Approved` | At least M approvals were revealed. The execution delay is running. See [Execution delay and cancel vote](#execution-delay-and-cancel-vote). |
+| `Executable` | The delay is over. Only this status can be executed. |
 | `Rejected` | M approvals were not revealed by `reveal_ends`, or can no longer be reached. |
 | `Executed` | Paid. |
+| `Cancelled` | Cancel votes reached the cancel quorum during the delay. |
 
 - A commitment that is never revealed is an abstention. It counts for nothing, whatever the member chose.
 - The proposal is approved by the reveal that brings the approvals up to M. It does not wait for the deadline.
@@ -109,6 +113,32 @@ Test vectors (inputs, preimage and expected hash) are in [`test-vectors/commitme
 
 A refused reveal changes nothing, so a member who mistypes their salt can try again until the deadline. A member who loses their salt cannot reveal.
 
+## Execution delay and cancel vote
+
+An approved proposal is not paid at once. The reveal that brings the approvals up to M records the time in `approved_at` and starts the execution delay:
+
+| Phase | When (ledger time) | Status | Accepted |
+|---|---|---|---|
+| Delay | `approved_at` ≤ now < `approved_at + execution_delay` | `Approved` | `cancel` |
+| Executable | from `approved_at + execution_delay` | `Executable` | `execute` |
+
+- During the delay any member can call `cancel`. Each member has one cancel vote per proposal, signed with their own key. A member who approved can still vote to cancel.
+- The cancel vote that brings the count up to the cancel quorum sets the status to `Cancelled` and emits `cancelled`. A cancelled proposal can never be executed.
+- Fewer cancel votes than the quorum change nothing: when the delay ends the proposal becomes `Executable`.
+- Like M, the cancel quorum and the delay are copied onto the proposal when it is created (`cancel_quorum`, `execution_delay`).
+- The move from `Approved` to `Executable` is lazy, like the rest of the status: nobody has to send a transaction when the delay ends.
+
+### Refusals
+
+| Condition | Error |
+|---|---|
+| `execute` during the delay | `InDelay` (317) |
+| `execute` of a cancelled proposal | `ProposalCancelled` (319) |
+| `execute` of a proposal still voting, rejected or already executed | `NotExecutable` (309) |
+| `cancel` by a non-member | `NotMember` (306) |
+| `cancel` outside the delay: before approval, after the delay, or on a rejected proposal | `CancelClosed` (321) |
+| Second cancel vote by the same member | `AlreadyVotedToCancel` (322) |
+
 ## Storage layout
 
 All state is in persistent storage.
@@ -118,8 +148,9 @@ All state is in persistent storage.
 | `Config` | `Config`: token, threshold, cancel quorum, cap and period, voting/reveal windows, delay, expiry | constructor (D3: executed config changes) |
 | `Members` | `Vec<Address>` | constructor (D3: executed config changes) |
 | `NextProposalId` | `u64` | constructor, `propose` |
-| `Proposal(id)` | `Proposal`, including the commit, approval and rejection counts | `propose`, `commit`, `reveal`, `execute` (D3: status changes) |
+| `Proposal(id)` | `Proposal`, including the commit, approval, rejection and cancel counts | `propose`, `commit`, `reveal`, `cancel`, `execute` |
 | `Vote(id, member)` | the member's sealed commitment, then their revealed choice | `commit`, `reveal` |
+| `CancelVote(id, member)` | `true` once the member has voted to cancel | `cancel` |
 | `Payout(period)` | total paid in a spend period (D3) | `execute` |
 
 ## TTL strategy
@@ -127,7 +158,7 @@ All state is in persistent storage.
 Persistent entries are archived when their TTL runs out. The contract keeps them alive in two ways:
 
 - **On every write**, the written entry is extended. If its TTL is below 30 days (518,400 ledgers), it goes back up to 120 days (2,073,600 ledgers).
-- **On every state-changing call** (constructor, `deposit`, `propose`, `commit`, `reveal`, `execute`), `Config`, `Members`, `NextProposalId` and the contract instance (which includes the wasm code) get the same extension.
+- **On every state-changing call** (constructor, `deposit`, `propose`, `commit`, `reveal`, `cancel`, `execute`), `Config`, `Members`, `NextProposalId` and the contract instance (which includes the wasm code) get the same extension.
 
 As a result, the treasury-wide entries always have at least 30 days left after the last state-changing call. Each proposal has at least 30 days left after it was last written. Reads do not extend anything, because simulated reads are never committed.
 
