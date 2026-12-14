@@ -23,6 +23,8 @@ const REVEAL_ENDS: u64 = VOTING_ENDS + REVEAL_WINDOW;
 const DELAY: u64 = 86_400;
 /// `Fx::approve` approves at VOTING_ENDS, so the delay ends here.
 const EXECUTABLE: u64 = VOTING_ENDS + DELAY;
+const EXPIRY: u64 = 7 * 86_400;
+const EXPIRES: u64 = EXECUTABLE + EXPIRY;
 
 fn config(token: &Address) -> Config {
     Config {
@@ -34,7 +36,7 @@ fn config(token: &Address) -> Config {
         voting_window: VOTING_WINDOW,
         reveal_window: REVEAL_WINDOW,
         execution_delay: DELAY,
-        expiry: 7 * 86_400,
+        expiry: EXPIRY,
     }
 }
 
@@ -366,6 +368,7 @@ fn member_proposes_and_event_is_emitted() {
             threshold: 2,
             cancel_quorum: 2,
             execution_delay: DELAY,
+            expiry: EXPIRY,
             created_at: NOW,
             voting_ends: VOTING_ENDS,
             reveal_ends: REVEAL_ENDS,
@@ -1324,4 +1327,61 @@ fn contract_account_member_cancels_through_check_auth() {
     fx.env.set_auths(&[w.auth_entry(&w.key, "cancel", args)]);
     fx.t.cancel(&w.wallet, &id);
     assert!(fx.t.cancel_vote(&id, &w.wallet));
+}
+
+// ----------------------------------------------------------------------
+// LIH-15: expiry
+// ----------------------------------------------------------------------
+
+/// SOW refusal #11. Expiry runs from the end of the delay: the last second
+/// is still executable, the second it ends is not. The status turns Expired
+/// on read, with no transaction to mark it.
+#[test]
+fn expired_proposal_cannot_be_executed() {
+    let fx = Fx::new();
+    fx.fund(1_000);
+    let to = Address::generate(&fx.env);
+    let id = fx.propose(&to, 400);
+    fx.ready(id);
+    fx.at(EXPIRES - 1);
+    assert_eq!(fx.status(id), ProposalStatus::Executable);
+
+    fx.at(EXPIRES);
+    assert_eq!(fx.status(id), ProposalStatus::Expired);
+    assert_eq!(fx.t.try_execute(&id), Err(Ok(Error::ProposalExpired)));
+    assert_eq!(
+        fx.t.try_cancel(&fx.member(2), &id),
+        Err(Ok(Error::CancelClosed))
+    );
+    assert_eq!(fx.t.balance(), 1_000);
+    assert_eq!(fx.token.balance(&to), 0);
+}
+
+#[test]
+fn proposal_executed_on_the_last_second_before_expiry() {
+    let fx = Fx::new();
+    fx.fund(1_000);
+    let to = Address::generate(&fx.env);
+    let id = fx.propose(&to, 400);
+    fx.ready(id);
+    fx.at(EXPIRES - 1);
+    fx.t.execute(&id);
+    fx.at(EXPIRES);
+    assert_eq!(fx.status(id), ProposalStatus::Executed);
+    assert_eq!(fx.token.balance(&to), 400);
+}
+
+/// Expiry only applies to approved proposals: cancelled and rejected ones
+/// keep their final status.
+#[test]
+fn final_outcomes_do_not_expire() {
+    let fx = Fx::new();
+    let cancelled = fx.propose(&Address::generate(&fx.env), 400);
+    let rejected = fx.propose(&Address::generate(&fx.env), 400);
+    fx.approve(cancelled);
+    fx.t.cancel(&fx.member(1), &cancelled);
+    fx.t.cancel(&fx.member(2), &cancelled);
+    fx.at(EXPIRES + 1);
+    assert_eq!(fx.status(cancelled), ProposalStatus::Cancelled);
+    assert_eq!(fx.status(rejected), ProposalStatus::Rejected);
 }

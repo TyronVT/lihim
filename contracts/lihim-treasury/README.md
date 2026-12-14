@@ -2,7 +2,7 @@
 
 A Soroban contract for shared group funds. A group of 2–20 members, which can be G accounts or contract accounts (C addresses), holds one Stellar Asset Contract token. Members propose payments, and tokens leave the contract only through `execute` on an approved proposal. The contract has no admin and no upgrade entrypoint.
 
-Status: D1 (treasury core), D2 (sealed commit-reveal approvals) and, from D3, the execution delay with its cancel vote. The spending cap, expiry and configuration changes arrive later in D3; their settings are already validated and stored at creation.
+Status: D1 (treasury core), D2 (sealed commit-reveal approvals) and, from D3, the execution delay with its cancel vote and the expiry. The spending cap and configuration changes arrive later in D3; their settings are already validated and stored at creation.
 
 Testnet only, test tokens only. This contract is not audited and not production-ready.
 
@@ -68,6 +68,7 @@ Sealed, not anonymous: who committed is public the whole time. What stays hidden
 | `Revealing` | Voting has closed and the outcome is still open. |
 | `Approved` | At least M approvals were revealed. The execution delay is running. See [Execution delay and cancel vote](#execution-delay-and-cancel-vote). |
 | `Executable` | The delay is over. Only this status can be executed. |
+| `Expired` | Not executed within `expiry` of the end of the delay. |
 | `Rejected` | M approvals were not revealed by `reveal_ends`, or can no longer be reached. |
 | `Executed` | Paid. |
 | `Cancelled` | Cancel votes reached the cancel quorum during the delay. |
@@ -120,13 +121,15 @@ An approved proposal is not paid at once. The reveal that brings the approvals u
 | Phase | When (ledger time) | Status | Accepted |
 |---|---|---|---|
 | Delay | `approved_at` ≤ now < `approved_at + execution_delay` | `Approved` | `cancel` |
-| Executable | from `approved_at + execution_delay` | `Executable` | `execute` |
+| Executable | `approved_at + execution_delay` ≤ now < that + `expiry` | `Executable` | `execute` |
+| Expired | from `approved_at + execution_delay + expiry` | `Expired` | nothing |
 
 - During the delay any member can call `cancel`. Each member has one cancel vote per proposal, signed with their own key. A member who approved can still vote to cancel.
 - The cancel vote that brings the count up to the cancel quorum sets the status to `Cancelled` and emits `cancelled`. A cancelled proposal can never be executed.
 - Fewer cancel votes than the quorum change nothing: when the delay ends the proposal becomes `Executable`.
-- Like M, the cancel quorum and the delay are copied onto the proposal when it is created (`cancel_quorum`, `execution_delay`).
-- The move from `Approved` to `Executable` is lazy, like the rest of the status: nobody has to send a transaction when the delay ends.
+- **Expiry is measured from the end of the delay**, not from approval, so a long delay does not eat into the time the group has to execute.
+- Like M, the cancel quorum, the delay and the expiry are copied onto the proposal when it is created (`cancel_quorum`, `execution_delay`, `expiry`).
+- The moves from `Approved` to `Executable` to `Expired` are lazy, like the rest of the status: nobody has to send a transaction when the delay ends or the proposal expires, and `proposal(id)` reports `Expired` on its own. Final outcomes (`Executed`, `Cancelled`, `Rejected`) never expire.
 
 ### Refusals
 
@@ -134,9 +137,10 @@ An approved proposal is not paid at once. The reveal that brings the approvals u
 |---|---|
 | `execute` during the delay | `InDelay` (317) |
 | `execute` of a cancelled proposal | `ProposalCancelled` (319) |
+| `execute` of an expired proposal | `ProposalExpired` (320) |
 | `execute` of a proposal still voting, rejected or already executed | `NotExecutable` (309) |
 | `cancel` by a non-member | `NotMember` (306) |
-| `cancel` outside the delay: before approval, after the delay, or on a rejected proposal | `CancelClosed` (321) |
+| `cancel` outside the delay: before approval, after the delay, or on a rejected or expired proposal | `CancelClosed` (321) |
 | Second cancel vote by the same member | `AlreadyVotedToCancel` (322) |
 
 ## Storage layout

@@ -17,9 +17,9 @@
 //!
 //! - An approved proposal waits out an execution delay. During the delay any
 //!   member can vote to cancel it; reaching the cancel quorum stops it for
-//!   good. Once the delay is over, anyone can execute it.
+//!   good. Once the delay is over, anyone can execute it until it expires.
 //!
-//! The spending cap, expiry and configuration changes arrive later in D3.
+//! The spending cap and configuration changes arrive later in D3.
 //! Their settings are validated and stored now so the config never changes
 //! shape.
 //!
@@ -66,6 +66,8 @@ pub enum Error {
     InDelay = 317,
     /// Execute of a proposal the members cancelled.
     ProposalCancelled = 319,
+    /// Execute after the proposal's expiry.
+    ProposalExpired = 320,
     /// Cancel vote outside the execution delay.
     CancelClosed = 321,
     AlreadyVotedToCancel = 322,
@@ -108,8 +110,8 @@ pub enum ProposalKind {
     Payment(Payment),
 }
 
-/// Voting, Revealing, Approved and Executable follow the clock; Rejected,
-/// Executed and Cancelled are final. See `status_at`.
+/// Voting, Revealing, Approved, Executable and Expired follow the clock;
+/// Rejected, Executed and Cancelled are final. See `status_at`.
 #[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProposalStatus {
@@ -120,8 +122,10 @@ pub enum ProposalStatus {
     /// At least `threshold` approvals were revealed. The execution delay is
     /// running: members may vote to cancel, nobody may execute yet.
     Approved,
-    /// The delay is over and the proposal can be executed.
+    /// The delay is over and the proposal can be executed, until its expiry.
     Executable,
+    /// Not executed within `expiry` of the end of the delay.
+    Expired,
     /// `threshold` approvals were not, or can no longer be, revealed.
     Rejected,
     Executed,
@@ -142,6 +146,8 @@ pub struct Proposal {
     /// Cancel votes that stop this proposal during its delay.
     pub cancel_quorum: u32,
     pub execution_delay: u64,
+    /// How long the proposal stays executable once the delay ends.
+    pub expiry: u64,
     pub created_at: u64,
     /// Commits are accepted before this time, reveals from it.
     pub voting_ends: u64,
@@ -154,7 +160,8 @@ pub struct Proposal {
     pub approvals: u32,
     pub rejections: u32,
     /// When the approving reveal landed, 0 until then. The delay runs from
-    /// here: executable from `approved_at + execution_delay`.
+    /// here: executable from `approved_at + execution_delay` until
+    /// `expiry` after that.
     pub approved_at: u64,
     /// Cancel votes cast during the delay.
     pub cancels: u32,
@@ -316,6 +323,7 @@ impl LihimTreasury {
             threshold: config.threshold,
             cancel_quorum: config.cancel_quorum,
             execution_delay: config.execution_delay,
+            expiry: config.expiry,
             created_at: now,
             voting_ends,
             reveal_ends: voting_ends + config.reveal_window,
@@ -488,6 +496,7 @@ impl LihimTreasury {
             ProposalStatus::Executable => {}
             ProposalStatus::Approved => return Err(Error::InDelay),
             ProposalStatus::Cancelled => return Err(Error::ProposalCancelled),
+            ProposalStatus::Expired => return Err(Error::ProposalExpired),
             _ => return Err(Error::NotExecutable),
         }
         // Mark executed before paying so a proposal can never pay twice.
@@ -642,15 +651,19 @@ fn load_proposal(env: &Env, proposal_id: u64) -> Result<Proposal, Error> {
 /// It is a pure function of those, so every caller gets the same answer, and
 /// applying it twice changes nothing. Rejected, Executed and Cancelled are
 /// final; an approval is final too, and from then on only the clock moves
-/// the status along.
+/// the status along: Approved during the delay, then Executable, then
+/// Expired. Expiry is measured from the end of the delay.
 pub fn status_at(p: &Proposal, now: u64) -> ProposalStatus {
     match p.status {
         ProposalStatus::Voting | ProposalStatus::Revealing => tally_at(p, now),
-        ProposalStatus::Approved | ProposalStatus::Executable => {
-            if now < p.approved_at.saturating_add(p.execution_delay) {
+        ProposalStatus::Approved | ProposalStatus::Executable | ProposalStatus::Expired => {
+            let delay_ends = p.approved_at.saturating_add(p.execution_delay);
+            if now < delay_ends {
                 ProposalStatus::Approved
-            } else {
+            } else if now < delay_ends.saturating_add(p.expiry) {
                 ProposalStatus::Executable
+            } else {
+                ProposalStatus::Expired
             }
         }
         final_status => final_status,
