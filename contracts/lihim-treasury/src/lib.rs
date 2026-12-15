@@ -1,8 +1,10 @@
 //! LihimTreasury: shared group funds on Stellar.
 //!
-//! - A fixed member list (2–20 G or C addresses), an approval threshold M, a
-//!   cancel quorum and one Stellar Asset Contract token, all set once in the
-//!   constructor. There is no admin and no upgrade entrypoint.
+//! - A member list (2–20 G or C addresses), an approval threshold M, a
+//!   cancel quorum and one Stellar Asset Contract token, set in the
+//!   constructor. There is no admin and no upgrade entrypoint: the settings
+//!   change only through a ConfigChange proposal, which passes the same
+//!   sealed vote and delay as a payment.
 //! - Anyone can deposit the token. Members propose payments.
 //! - Tokens leave the contract only through `execute` on an approved
 //!   proposal. Nothing else calls `transfer` with the treasury as sender.
@@ -15,9 +17,11 @@
 //!   A proposal is approved only when M approvals have been revealed. A
 //!   commitment that is never revealed is an abstention.
 //!
-//! The spending cap, execution delay, cancel vote, expiry and configuration
-//! changes arrive in D3. Their settings are validated and stored now so the
-//! config never changes shape.
+//! - An approved proposal waits out an execution delay. During the delay any
+//!   member can vote to cancel it; reaching the cancel quorum stops it for
+//!   good. Once the delay is over, anyone can execute it until it expires.
+//! - A payment executes only if it fits under the spending cap: the total
+//!   paid in the current period plus the payment may not exceed it.
 //!
 //! Storage and TTL: see README.md.
 
@@ -30,6 +34,10 @@ use soroban_sdk::{
 
 pub const MIN_MEMBERS: u32 = 2;
 pub const MAX_MEMBERS: u32 = 20;
+/// Longest allowed window, delay, expiry or spend period: one year. Keeps
+/// every deadline far from u64 overflow, so no config change can leave a
+/// treasury whose `propose` always traps.
+pub const MAX_DURATION: u64 = 365 * 86_400;
 
 const DAY_IN_LEDGERS: u32 = 17_280;
 /// Entries are extended once their TTL drops below 30 days...
@@ -58,6 +66,19 @@ pub enum Error {
     NotCommitted = 314,
     AlreadyRevealed = 315,
     CommitmentMismatch = 316,
+    /// Execute before the execution delay is over.
+    InDelay = 317,
+    /// Execute of a payment that would take the period's total over the cap.
+    OverCap = 318,
+    /// Execute of a proposal the members cancelled.
+    ProposalCancelled = 319,
+    /// Execute after the proposal's expiry.
+    ProposalExpired = 320,
+    /// Cancel vote outside the execution delay.
+    CancelClosed = 321,
+    AlreadyVotedToCancel = 322,
+    /// A ConfigChange may not swap the treasury's token.
+    TokenFixed = 323,
 }
 
 /// Treasury settings. Durations are in seconds of ledger time.
@@ -90,15 +111,25 @@ pub struct Payment {
     pub amount: i128,
 }
 
-/// What a proposal does when executed. ConfigChange joins in D3.
+/// Replaces the member list and the config as a whole. Every field may
+/// change except the token.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ConfigChange {
+    pub members: Vec<Address>,
+    pub config: Config,
+}
+
+/// What a proposal does when executed.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ProposalKind {
     Payment(Payment),
+    ConfigChange(ConfigChange),
 }
 
-/// Voting and Revealing follow the clock; the rest are final outcomes. See
-/// `status_at`. D3 adds the delay, cancellation and expiry.
+/// Voting, Revealing, Approved, Executable and Expired follow the clock;
+/// Rejected, Executed and Cancelled are final. See `status_at`.
 #[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProposalStatus {
@@ -106,11 +137,18 @@ pub enum ProposalStatus {
     Voting,
     /// Voting has closed; members may reveal and the outcome is still open.
     Revealing,
-    /// At least `threshold` approvals were revealed.
+    /// At least `threshold` approvals were revealed. The execution delay is
+    /// running: members may vote to cancel, nobody may execute yet.
     Approved,
+    /// The delay is over and the proposal can be executed, until its expiry.
+    Executable,
+    /// Not executed within `expiry` of the end of the delay.
+    Expired,
     /// `threshold` approvals were not, or can no longer be, revealed.
     Rejected,
     Executed,
+    /// Cancel votes reached the cancel quorum during the delay.
+    Cancelled,
 }
 
 #[contracttype]
@@ -120,8 +158,14 @@ pub struct Proposal {
     pub proposer: Address,
     pub kind: ProposalKind,
     pub memo_hash: BytesN<32>,
-    /// M: revealed approvals this proposal needs. Fixed when it is created.
+    /// M: revealed approvals this proposal needs. Like the cancel quorum and
+    /// the delay below, fixed when the proposal is created.
     pub threshold: u32,
+    /// Cancel votes that stop this proposal during its delay.
+    pub cancel_quorum: u32,
+    pub execution_delay: u64,
+    /// How long the proposal stays executable once the delay ends.
+    pub expiry: u64,
     pub created_at: u64,
     /// Commits are accepted before this time, reveals from it.
     pub voting_ends: u64,
@@ -133,6 +177,12 @@ pub struct Proposal {
     /// Revealed approvals and rejections. Both are 0 until reveals open.
     pub approvals: u32,
     pub rejections: u32,
+    /// When the approving reveal landed, 0 until then. The delay runs from
+    /// here: executable from `approved_at + execution_delay` until
+    /// `expiry` after that.
+    pub approved_at: u64,
+    /// Cancel votes cast during the delay.
+    pub cancels: u32,
     pub status: ProposalStatus,
 }
 
@@ -145,6 +195,30 @@ pub enum Vote {
     Revealed(bool),
 }
 
+/// The spending cap's current period, as returned by `spending()`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Spending {
+    /// Periods are fixed windows of `spend_period`, counted from creation.
+    /// A period's end is set when it starts, so a config change to the
+    /// period length takes effect from the next one.
+    pub period_start: u64,
+    pub period_end: u64,
+    /// Paid out by proposals executed in this period.
+    pub paid: i128,
+    /// What may still be paid out in this period.
+    pub remaining: i128,
+}
+
+/// What `Spent` stores: the period the last payout fell in and its total.
+#[contracttype]
+#[derive(Clone)]
+struct PeriodTotal {
+    start: u64,
+    end: u64,
+    paid: i128,
+}
+
 #[contracttype]
 #[derive(Clone)]
 enum DataKey {
@@ -153,6 +227,8 @@ enum DataKey {
     NextProposalId,
     Proposal(u64),
     Vote(u64, Address),
+    CancelVote(u64, Address),
+    Spent,
 }
 
 #[contractevent(topics = ["deposit"], data_format = "vec")]
@@ -169,6 +245,18 @@ pub struct Proposed {
     pub proposer: Address,
     pub recipient: Address,
     pub amount: i128,
+    pub memo_hash: BytesN<32>,
+    pub voting_ends: u64,
+}
+
+/// A ConfigChange proposal, with the settings it would apply.
+#[contractevent(topics = ["proposed_config"], data_format = "vec")]
+pub struct ConfigProposed {
+    #[topic]
+    pub id: u64,
+    pub proposer: Address,
+    pub members: Vec<Address>,
+    pub config: Config,
     pub memo_hash: BytesN<32>,
     pub voting_ends: u64,
 }
@@ -199,12 +287,38 @@ pub struct Approved {
     pub approvals: u32,
 }
 
+/// One member's cancel vote, with the running count.
+#[contractevent(topics = ["cancel_vote"], data_format = "vec")]
+pub struct CancelVoted {
+    #[topic]
+    pub id: u64,
+    pub member: Address,
+    pub cancels: u32,
+}
+
+/// Published by the cancel vote that reaches the cancel quorum.
+#[contractevent(topics = ["cancelled"], data_format = "vec")]
+pub struct Cancelled {
+    #[topic]
+    pub id: u64,
+    pub cancels: u32,
+}
+
 #[contractevent(topics = ["executed"], data_format = "vec")]
 pub struct Executed {
     #[topic]
     pub id: u64,
     pub recipient: Address,
     pub amount: i128,
+}
+
+/// An executed ConfigChange, with the settings now in force.
+#[contractevent(topics = ["config_changed"], data_format = "vec")]
+pub struct ConfigChanged {
+    #[topic]
+    pub id: u64,
+    pub members: Vec<Address>,
+    pub config: Config,
 }
 
 #[contract]
@@ -222,6 +336,13 @@ impl LihimTreasury {
         set_persistent(&env, &DataKey::Config, &config);
         set_persistent(&env, &DataKey::Members, &members);
         set_persistent(&env, &DataKey::NextProposalId, &1u64);
+        let now = env.ledger().timestamp();
+        let first = PeriodTotal {
+            start: now,
+            end: now + config.spend_period,
+            paid: 0,
+        };
+        set_persistent(&env, &DataKey::Spent, &first);
         bump_instance(&env);
     }
 
@@ -252,46 +373,54 @@ impl LihimTreasury {
         if amount <= 0 {
             return Err(Error::InvalidAmount);
         }
-        let config = load_config(&env);
-        let id: u64 = env
-            .storage()
-            .persistent()
-            .get(&DataKey::NextProposalId)
-            .unwrap();
-        set_persistent(&env, &DataKey::NextProposalId, &(id + 1));
-
-        let now = env.ledger().timestamp();
-        let voting_ends = now + config.voting_window;
-        let proposal = Proposal {
-            id,
-            proposer: member.clone(),
-            kind: ProposalKind::Payment(Payment {
-                recipient: recipient.clone(),
-                amount,
-            }),
-            memo_hash: memo_hash.clone(),
-            threshold: config.threshold,
-            created_at: now,
-            voting_ends,
-            reveal_ends: voting_ends + config.reveal_window,
-            commits: 0,
-            approvals: 0,
-            rejections: 0,
-            status: ProposalStatus::Voting,
-        };
-        set_persistent(&env, &DataKey::Proposal(id), &proposal);
-        bump_core(&env);
-
+        let kind = ProposalKind::Payment(Payment {
+            recipient: recipient.clone(),
+            amount,
+        });
+        let p = new_proposal(&env, &member, kind, &memo_hash);
         Proposed {
-            id,
+            id: p.id,
             proposer: member,
             recipient,
             amount,
             memo_hash,
-            voting_ends,
+            voting_ends: p.voting_ends,
         }
         .publish(&env);
-        Ok(id)
+        Ok(p.id)
+    }
+
+    /// A member proposes replacing the member list and the config. The new
+    /// settings must pass the same rules as the constructor and keep the
+    /// token. The proposal then goes through the same commit, reveal, delay
+    /// and execute path as a payment; this is the only way settings change.
+    pub fn propose_config(
+        env: Env,
+        member: Address,
+        members: Vec<Address>,
+        config: Config,
+        memo_hash: BytesN<32>,
+    ) -> Result<u64, Error> {
+        member.require_auth();
+        require_member(&env, &member)?;
+        let change = ConfigChange { members, config };
+        check_change(&env, &change)?;
+        let p = new_proposal(
+            &env,
+            &member,
+            ProposalKind::ConfigChange(change.clone()),
+            &memo_hash,
+        );
+        ConfigProposed {
+            id: p.id,
+            proposer: member,
+            members: change.members,
+            config: change.config,
+            memo_hash,
+            voting_ends: p.voting_ends,
+        }
+        .publish(&env);
+        Ok(p.id)
     }
 
     /// A member seals their vote on a proposal: `commitment` is
@@ -331,7 +460,7 @@ impl LihimTreasury {
     /// A member opens their sealed vote with the choice and salt they
     /// committed to. Accepted from the moment voting closes until the reveal
     /// deadline, once per member. The reveal that brings the approvals up to
-    /// the threshold approves the proposal.
+    /// the threshold approves the proposal and starts its execution delay.
     pub fn reveal(
         env: Env,
         member: Address,
@@ -365,8 +494,15 @@ impl LihimTreasury {
         } else {
             proposal.rejections += 1;
         }
-        let before = proposal.status;
+        let was_open = matches!(
+            proposal.status,
+            ProposalStatus::Voting | ProposalStatus::Revealing
+        );
         proposal.status = status_at(&proposal, now);
+        let approved_now = was_open && proposal.status == ProposalStatus::Approved;
+        if approved_now {
+            proposal.approved_at = now;
+        }
         set_persistent(&env, &DataKey::Proposal(proposal_id), &proposal);
         bump_core(&env);
 
@@ -376,7 +512,7 @@ impl LihimTreasury {
             approve,
         }
         .publish(&env);
-        if proposal.status == ProposalStatus::Approved && before != ProposalStatus::Approved {
+        if approved_now {
             Approved {
                 id: proposal_id,
                 approvals: proposal.approvals,
@@ -386,13 +522,67 @@ impl LihimTreasury {
         Ok(())
     }
 
-    /// Pay out an approved proposal. Anyone may call it: the group decided
-    /// when it approved the proposal, so no member signature is needed here.
-    /// This is the only place tokens leave the treasury.
-    pub fn execute(env: Env, proposal_id: u64) -> Result<(), Error> {
+    /// A member votes to cancel an approved proposal during its execution
+    /// delay. One vote per member per proposal. The vote that reaches the
+    /// proposal's cancel quorum, or the number of members if that is now
+    /// lower, cancels it for good.
+    pub fn cancel(env: Env, member: Address, proposal_id: u64) -> Result<(), Error> {
+        member.require_auth();
+        require_member(&env, &member)?;
         let mut proposal = load_proposal(&env, proposal_id)?;
         if proposal.status != ProposalStatus::Approved {
-            return Err(Error::NotExecutable);
+            return Err(Error::CancelClosed);
+        }
+        let key = DataKey::CancelVote(proposal_id, member.clone());
+        if env.storage().persistent().has(&key) {
+            return Err(Error::AlreadyVotedToCancel);
+        }
+        set_persistent(&env, &key, &true);
+        proposal.cancels += 1;
+        // If a config change has since left fewer members than the quorum,
+        // every remaining member is enough, so the payment can still be
+        // stopped.
+        let quorum = proposal.cancel_quorum.min(load_members(&env).len());
+        if proposal.cancels >= quorum {
+            proposal.status = ProposalStatus::Cancelled;
+        }
+        set_persistent(&env, &DataKey::Proposal(proposal_id), &proposal);
+        bump_core(&env);
+
+        CancelVoted {
+            id: proposal_id,
+            member,
+            cancels: proposal.cancels,
+        }
+        .publish(&env);
+        if proposal.status == ProposalStatus::Cancelled {
+            Cancelled {
+                id: proposal_id,
+                cancels: proposal.cancels,
+            }
+            .publish(&env);
+        }
+        Ok(())
+    }
+
+    /// Carry out a proposal whose execution delay is over: pay it, or apply
+    /// its config change. Anyone may call it: the group decided when it
+    /// approved the proposal, so no member signature is needed here. This is
+    /// the only place tokens leave the treasury and the only place settings
+    /// change.
+    pub fn execute(env: Env, proposal_id: u64) -> Result<(), Error> {
+        let mut proposal = load_proposal(&env, proposal_id)?;
+        match proposal.status {
+            ProposalStatus::Executable => {}
+            ProposalStatus::Approved => return Err(Error::InDelay),
+            ProposalStatus::Cancelled => return Err(Error::ProposalCancelled),
+            ProposalStatus::Expired => return Err(Error::ProposalExpired),
+            _ => return Err(Error::NotExecutable),
+        }
+        match &proposal.kind {
+            ProposalKind::Payment(Payment { amount, .. }) => charge_cap(&env, *amount)?,
+            // Checked again: the rules must hold for the treasury it lands on.
+            ProposalKind::ConfigChange(change) => check_change(&env, change)?,
         }
         // Mark executed before paying so a proposal can never pay twice.
         proposal.status = ProposalStatus::Executed;
@@ -406,6 +596,16 @@ impl LihimTreasury {
                     id: proposal_id,
                     recipient,
                     amount,
+                }
+                .publish(&env);
+            }
+            ProposalKind::ConfigChange(ConfigChange { members, config }) => {
+                set_persistent(&env, &DataKey::Config, &config);
+                set_persistent(&env, &DataKey::Members, &members);
+                ConfigChanged {
+                    id: proposal_id,
+                    members,
+                    config,
                 }
                 .publish(&env);
             }
@@ -433,6 +633,26 @@ impl LihimTreasury {
     /// The proposal with its status as of the current ledger time.
     pub fn proposal(env: Env, proposal_id: u64) -> Result<Proposal, Error> {
         load_proposal(&env, proposal_id)
+    }
+
+    /// The spending cap's current period: its bounds, what has been paid out
+    /// in it and what is left.
+    pub fn spending(env: Env) -> Spending {
+        let config = load_config(&env);
+        let period = period_now(&env, &config);
+        Spending {
+            period_start: period.start,
+            period_end: period.end,
+            paid: period.paid,
+            remaining: (config.spend_cap - period.paid).max(0),
+        }
+    }
+
+    /// Whether `member` has voted to cancel a proposal.
+    pub fn cancel_vote(env: Env, proposal_id: u64, member: Address) -> bool {
+        env.storage()
+            .persistent()
+            .has(&DataKey::CancelVote(proposal_id, member))
     }
 
     /// `member`'s vote on a proposal, or `None` if they have not committed.
@@ -469,8 +689,8 @@ pub fn commitment(
     env.crypto().sha256(&preimage).to_bytes()
 }
 
-/// The rules every config must meet. D3 reuses this for configuration
-/// changes, so an executed change can never leave an invalid treasury.
+/// The rules every config must meet, at creation and for every config
+/// change, so an executed change can never leave an invalid treasury.
 pub fn check_config(members: &Vec<Address>, config: &Config) -> Result<(), Error> {
     let n = members.len();
     if !(MIN_MEMBERS..=MAX_MEMBERS).contains(&n) {
@@ -500,11 +720,64 @@ pub fn check_config(members: &Vec<Address>, config: &Config) -> Result<(), Error
         config.execution_delay,
         config.expiry,
     ]
-    .contains(&0)
+    .iter()
+    .any(|d| *d == 0 || *d > MAX_DURATION)
     {
         return Err(Error::InvalidDuration);
     }
     Ok(())
+}
+
+/// A config change must leave a valid treasury holding the same token.
+fn check_change(env: &Env, change: &ConfigChange) -> Result<(), Error> {
+    check_config(&change.members, &change.config)?;
+    if change.config.token != load_config(env).token {
+        return Err(Error::TokenFixed);
+    }
+    Ok(())
+}
+
+/// Stores a new proposal under the next id. Its threshold, cancel quorum,
+/// windows, delay and expiry are copied from the config in force now, so a
+/// later config change does not move them.
+fn new_proposal(
+    env: &Env,
+    member: &Address,
+    kind: ProposalKind,
+    memo_hash: &BytesN<32>,
+) -> Proposal {
+    let config = load_config(env);
+    let id: u64 = env
+        .storage()
+        .persistent()
+        .get(&DataKey::NextProposalId)
+        .unwrap();
+    set_persistent(env, &DataKey::NextProposalId, &(id + 1));
+
+    let now = env.ledger().timestamp();
+    let voting_ends = now + config.voting_window;
+    let proposal = Proposal {
+        id,
+        proposer: member.clone(),
+        kind,
+        memo_hash: memo_hash.clone(),
+        threshold: config.threshold,
+        cancel_quorum: config.cancel_quorum,
+        execution_delay: config.execution_delay,
+        expiry: config.expiry,
+        created_at: now,
+        voting_ends,
+        reveal_ends: voting_ends + config.reveal_window,
+        commits: 0,
+        approvals: 0,
+        rejections: 0,
+        approved_at: 0,
+        cancels: 0,
+        status: ProposalStatus::Voting,
+    };
+    set_persistent(env, &DataKey::Proposal(id), &proposal);
+    bump_core(env);
+    proposal
 }
 
 fn require_member(env: &Env, addr: &Address) -> Result<(), Error> {
@@ -536,13 +809,31 @@ fn load_proposal(env: &Env, proposal_id: u64) -> Result<Proposal, Error> {
 }
 
 /// A proposal's status at `now`, from its stored status, counts and windows.
-/// It is a pure function of those, so every caller gets the same answer.
-/// Outcomes are final: once Approved, Rejected or Executed, nothing here
-/// changes it.
+/// It is a pure function of those, so every caller gets the same answer, and
+/// applying it twice changes nothing. Rejected, Executed and Cancelled are
+/// final; an approval is final too, and from then on only the clock moves
+/// the status along: Approved during the delay, then Executable, then
+/// Expired. Expiry is measured from the end of the delay.
 pub fn status_at(p: &Proposal, now: u64) -> ProposalStatus {
-    if !matches!(p.status, ProposalStatus::Voting | ProposalStatus::Revealing) {
-        p.status
-    } else if p.approvals >= p.threshold {
+    match p.status {
+        ProposalStatus::Voting | ProposalStatus::Revealing => tally_at(p, now),
+        ProposalStatus::Approved | ProposalStatus::Executable | ProposalStatus::Expired => {
+            let delay_ends = p.approved_at.saturating_add(p.execution_delay);
+            if now < delay_ends {
+                ProposalStatus::Approved
+            } else if now < delay_ends.saturating_add(p.expiry) {
+                ProposalStatus::Executable
+            } else {
+                ProposalStatus::Expired
+            }
+        }
+        final_status => final_status,
+    }
+}
+
+/// The outcome of the vote at `now`, before any approval is recorded.
+fn tally_at(p: &Proposal, now: u64) -> ProposalStatus {
+    if p.approvals >= p.threshold {
         ProposalStatus::Approved
     } else if now < p.voting_ends {
         ProposalStatus::Voting
@@ -554,6 +845,38 @@ pub fn status_at(p: &Proposal, now: u64) -> ProposalStatus {
     } else {
         ProposalStatus::Revealing
     }
+}
+
+/// The current spend period and its total. Periods are fixed windows of
+/// `spend_period` from creation. Once the stored one has ended, the window
+/// that contains `now` on the grid that continues from its end starts from
+/// zero. A stored period keeps its end, so shortening `spend_period` cannot
+/// reset what the current period has paid.
+fn period_now(env: &Env, config: &Config) -> PeriodTotal {
+    let mut period: PeriodTotal = env.storage().persistent().get(&DataKey::Spent).unwrap();
+    let now = env.ledger().timestamp();
+    if now >= period.end {
+        let len = config.spend_period;
+        period.start = period.end + (now - period.end) / len * len;
+        period.end = period.start + len;
+        period.paid = 0;
+    }
+    period
+}
+
+/// Adds `amount` to the current period's total, or refuses it if that would
+/// pass the cap. A refused payment stays Executable: it can go through once a
+/// later period has room, unless it expires first.
+fn charge_cap(env: &Env, amount: i128) -> Result<(), Error> {
+    let config = load_config(env);
+    let mut period = period_now(env, &config);
+    // Written so it cannot overflow, whatever the amount.
+    if amount > config.spend_cap - period.paid {
+        return Err(Error::OverCap);
+    }
+    period.paid += amount;
+    set_persistent(env, &DataKey::Spent, &period);
+    Ok(())
 }
 
 fn token_client(env: &Env) -> token::Client<'_> {
@@ -579,7 +902,12 @@ fn bump_instance(env: &Env) {
 
 /// Every state-changing call keeps the treasury-wide entries alive.
 fn bump_core(env: &Env) {
-    for key in [DataKey::Config, DataKey::Members, DataKey::NextProposalId] {
+    for key in [
+        DataKey::Config,
+        DataKey::Members,
+        DataKey::NextProposalId,
+        DataKey::Spent,
+    ] {
         bump(env, &key);
     }
     bump_instance(env);
