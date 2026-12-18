@@ -4,6 +4,8 @@ A Soroban contract for shared group funds. A group of 2–20 members, which can 
 
 Status: D1 (treasury core), D2 (sealed commit-reveal approvals) and D3 (spending safeguards: the spending cap, the execution delay with its cancel vote, the expiry, and configuration changes through proposals). [D3-CHECKLIST.md](D3-CHECKLIST.md) maps each safeguard and refusal case to its test.
 
+To use a treasury, start with the [CLI and SDK guide](../../packages/treasury/README.md). The contract is published on the Stellar Registry: see [RELEASE.md](RELEASE.md). [EVIDENCE.md](EVIDENCE.md) collects the tests, checklists and Testnet runs on one page.
+
 Testnet only, test tokens only. This contract is not audited and not production-ready.
 
 This crate is independent of the rest of the repository. It has its own Cargo workspace and lockfile, and it does not depend on any other Lihim crate.
@@ -24,6 +26,8 @@ stellar contract build        # target/wasm32v1-none/release/lihim_treasury.wasm
 The sealed approvals were run on Testnet with `scripts/week2-check.mjs`; results are in [WEEK2-CHECK.md](WEEK2-CHECK.md). [D2-CHECKLIST.md](D2-CHECKLIST.md) maps each sealed-approval feature and refusal case to its test.
 
 The spending safeguards were run on Testnet with `scripts/week3-check.mjs`; results are in [WEEK3-CHECK.md](WEEK3-CHECK.md).
+
+A full cycle and a cancelled payment were run on Testnet with the CLI only, with `scripts/week4-check.sh`; results are in [WEEK4-CHECK.md](WEEK4-CHECK.md).
 
 ## Interface
 
