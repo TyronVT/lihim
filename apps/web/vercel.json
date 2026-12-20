@@ -1,5 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "buildCommand": "cd ../.. && npm run build -w @lihim/sdk && npm run build -w @lihim/web"
+  "buildCommand": "cd ../.. && npm run build -w @lihim/sdk && npm run build -w @lihim/web",
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "main": true
+    }
+  }
 }

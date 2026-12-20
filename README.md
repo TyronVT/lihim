@@ -302,6 +302,8 @@ VAPID keys.
 
 **Deploy (Vercel):** two projects, root `apps/web` (its `vercel.json` builds the SDK first) and
 root `apps/relay` (Hono preset). Passkeys work only on the origin set as `WEBAUTHN_RP_ID`.
+Both deploy from `main` only (`git.deploymentEnabled` in each `vercel.json`); pushes to other
+branches build nothing.
 
 ## Quick start — contracts
 
