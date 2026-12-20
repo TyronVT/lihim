@@ -1,12 +1,15 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
 import { Card, HashChip, Icon, Section, TextArea } from "@/components";
 import { treasuryCopy } from "@/lib/treasury/copy";
-import { memoFromFragment, memoHash } from "@/lib/treasury/memo";
+import { memoFragment, memoFromFragment, memoHash } from "@/lib/treasury/memo";
 import { cn } from "@/lib/cn";
+import { ShareLink } from "../../../_components/share-link";
 
 const copy = treasuryCopy.proposal.memo;
+const share = treasuryCopy.payment;
 
 function onHashChange(notify: () => void) {
   window.addEventListener("hashchange", notify);
@@ -23,6 +26,8 @@ export function MemoCheck({ hash }: { hash: Uint8Array }) {
   const expected = toHex(hash);
   const matches = (text: string) => toHex(memoHash(text)) === expected;
   const text = typed ?? linked ?? "";
+  const known = [linked, text].find((memo) => memo && matches(memo));
+  const path = usePathname();
 
   return (
     <Section title={copy.title}>
@@ -44,6 +49,15 @@ export function MemoCheck({ hash }: { hash: Uint8Array }) {
           <HashChip value={expected} label={copy.hash} />
           <p className="text-caption text-text-3">{copy.explain}</p>
         </div>
+        {known && (
+          <div className="flex flex-col gap-3 border-t border-border pt-4">
+            <div className="flex flex-col gap-1">
+              <p className="text-heading text-text-1">{share.shareTitle}</p>
+              <p className="text-label text-text-2">{share.shareBody}</p>
+            </div>
+            <ShareLink path={path + memoFragment(known)} label={share.copyLink} />
+          </div>
+        )}
       </Card>
     </Section>
   );
