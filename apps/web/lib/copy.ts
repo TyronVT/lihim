@@ -10,7 +10,7 @@
  *   Exception: the treasury section is in `lib/treasury/copy.ts`, so only /treasury loads it. It may
  *   say wallet, Stellar, XLM, fee and vote, because a treasury is public and not anonymous.
  *   In this file, only `landing.treasury` and `privacy.treasury` may say wallet, Stellar, Testnet and
- *   vote, and only about the treasury. Each link to the treasury says that it is not anonymous.
+ *   vote, and only about the treasury.
  * - Never nudge individuals: no "you haven't voted".
  * - English only. "Lihim" (the app name) is the one word that is not English.
  * - Write to ASD-STE100 (Simplified Technical English):
@@ -525,13 +525,10 @@ export const copy = {
     actions: "Actions",
     /** The two sections of the sidebar. */
     polls: "Polls",
-    pollsNote: "Anonymous",
     sidebarToggle: "Sidebar",
     sidebarSmall: "Show only the icons",
     sidebarWide: "Show the names",
     treasury: "Treasury",
-    /** Next to each treasury link, because everything else in the app is anonymous. */
-    treasuryNote: "Not anonymous",
     /** Accessible name of a Screen's right rail. */
     railLabel: "Details",
   },
@@ -596,7 +593,7 @@ export const copy = {
   landing: {
     treasury: {
       body: "Lihim also has a treasury for the shared money of a group. Polls are anonymous. The treasury is not: anyone can see its members, its payments and their revealed votes.",
-      link: "Open the treasury on Testnet",
+      link: "Open the treasury",
     },
   },
 

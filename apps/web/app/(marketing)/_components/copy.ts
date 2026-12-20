@@ -16,7 +16,7 @@ export const landingCopy = {
     proof: "The proof",
     technology: "The technology",
     /** The note is in the name, because a menu row has no second text. */
-    treasury: "Treasury (not anonymous)",
+    treasury: "Treasury",
   },
 
   open: "Open Lihim",
@@ -273,6 +273,6 @@ root ∈ recent roots,  N ∉ used  →  store N`,
 
   footer: {
     status:
-      "In development: the contracts run on the Stellar test network. Lihim polls never move money. Lihim puts no names on-chain.",
+      "The contracts run on the Stellar test network. Lihim polls never move money. Lihim puts no names on-chain.",
   },
 };

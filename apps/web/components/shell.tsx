@@ -152,7 +152,6 @@ export function FocusedTopBar({ className }: { className?: string }) {
           >
             <Icon icon="treasury" />
             {copy.shell.treasury}
-            <span className="text-caption whitespace-nowrap text-text-3">{copy.shell.treasuryNote}</span>
           </Link>
           {signedIn && (
             // Not on a page that has this button itself (page not found, an old invite).

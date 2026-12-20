@@ -193,7 +193,7 @@ bar. The footer rows, sidebar items and top bar links "Who can see what" in this
 anonymity line on a poll still opens L8.
 
 **Changed on 2026-12-20, replaces the sidebar in §3:** one sidebar for both products, with a section for
-each that opens and closes: "Polls" (Anonymous) and "Treasury" (Not anonymous). `/treasury/**` now has the
+each that opens and closes: "Polls" and "Treasury". `/treasury/**` now has the
 App shell on desktop, also when signed out, and no top bar. Its wallet and "Test network" are at the
 bottom of the sidebar. The menu button makes the sidebar as narrow as its icons. On a phone nothing changes.
 A treasury page does not ask for the groups of the user until the user opens "Polls" there.

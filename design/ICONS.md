@@ -137,7 +137,7 @@ Simple and open, no gap trait. Arrow arms ≈ 4 px.
 | `download` / `upload` | `Download` / `Upload` | Save or load a file: one tray, arrow down or up |
 | `spinner` | `Spinner` | Three quarters of a ring. Only `Button` uses it |
 | `sun` / `moon` / `system` | `Sun` / `Moon` / `System` | Theme: light, dark, like the device. `system` is also "Client and SDK" on the landing page |
-| `list` / `rating` | `List` / `Rating` | Poll types: one choice, rating 1 to 5 (bars, no stars). `list` is also "Your treasuries" in the sidebar |
+| `list` / `rating` | `List` / `Rating` | Poll types: one choice, rating 1 to 5 (bars, no stars). |
 
 ## Placement rules
 
