@@ -75,7 +75,11 @@ polls with money attached, groups below the minimum size (8, MVP default).
 
 ## Product rules (non-negotiable)
 
-1. **Lihim never moves money.** No payments, prizes, betting or paid votes.
+These rules are about polls. The [treasury](packages/treasury/README.md)
+(`/treasury`) is a separate area: it holds test tokens, its members use their
+own wallets, and it is **not** anonymous.
+
+1. **Polls never move money.** No payments, prizes, betting or paid votes.
 2. **No identity on-chain.** On-chain: group roots, commitments, nullifiers,
    poll IDs, choices. Names and emails stay off-chain, visible only to the
    group admin's member list.
@@ -87,8 +91,8 @@ polls with money attached, groups below the minimum size (8, MVP default).
    guess who voted what."
 5. **Honest copy.** Say "Anonymous to the group and the public." Never
    "untraceable" or "100% anonymous".
-6. **No crypto exposure.** Users never hold XLM, see fees or manage seed
-   phrases. Passkey only.
+6. **No crypto exposure in polls.** Poll users need no wallet. They never hold
+   XLM, see fees or manage seed phrases. Passkey only.
 7. **Stay Semaphore V4–compatible.** No custom circuit in the Kit. If a feature
    needs a new circuit, it goes in a separate, clearly labeled extension.
 

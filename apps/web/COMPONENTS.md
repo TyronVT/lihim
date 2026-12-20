@@ -170,7 +170,7 @@ classes); `useMediaQuery` is only for behaviour (what to fetch, where a toast go
 | Shell | Mounted by | ≥ lg | Below lg |
 |---|---|---|---|
 | `AppShell` | `app/(app)/layout.tsx` → `_shell/app-gate.tsx` when signed in | Fixed 264 px `Sidebar` (`<nav>`), page beside it; the window scrolls the page | Nothing extra |
-| `FocusedShell` | `app/(public)/layout.tsx`; the gate for `/privacy` when signed out | `FocusedTopBar` (Lockup · "Who can see what" · "Sign in"/"Your groups") | Nothing extra |
+| `FocusedShell` | `app/(public)/layout.tsx`; the gate for `/privacy` when signed out | `FocusedTopBar` (Lockup · "Treasury" · "Who can see what" · "Sign in"/"Your groups") | Nothing extra |
 
 Both put `data-shell` on their root and a "Skip to content" link (→ `#main`) first in tab order. Inside a
 shell **at ≥ lg**, `AppBar`, `PinnedFooter` and `FooterLinks` hide themselves (`HIDE_IN_SHELL_LG`), and a
@@ -229,15 +229,15 @@ return (
 | Component | File | Props | Notes |
 |---|---|---|---|
 | `AppShell` | `components/shell.tsx` | `children` | Mounted by the gate. Sidebar ≥ lg; context for `useShell` / `useCurrentGroup` |
-| `Sidebar` | `components/shell.tsx` | — | Lockup → "/", "Your groups" (`CountBadge` of open polls, current group: 2 px `--accent` bar + `aria-current="page"` on its home, `"true"` on its child pages), "New group", then "Who can see what", "Settings", signed-in name. Fetches only at ≥ lg |
+| `Sidebar` | `components/shell.tsx` | — | Lockup → "/", "Your groups" (`CountBadge` of open polls, current group: 2 px `--accent` bar + `aria-current="page"` on its home, `"true"` on its child pages), "New group", then "Treasury" ("Not anonymous"), "Who can see what", "Settings", signed-in name. Fetches only at ≥ lg |
 | `FocusedShell` | `components/shell.tsx` | `children` | `FocusedTopBar` at ≥ lg + content |
-| `FocusedTopBar` | `components/shell.tsx` | `className?` | Sticky 64 px bar. "Sign in" → `/signin?next=<this page>`; "Your groups" when signed in; hidden on `/signin`; privacy link is icon-only below `sm` |
+| `FocusedTopBar` | `components/shell.tsx` | `className?` | Sticky 64 px bar. "Treasury"; "Sign in" → `/signin?next=<this page>`, hidden on `/signin` and in `/treasury`; "Your groups" when signed in; "Who can see what" and "Your groups" are icon-only below `sm` |
 | `useShell()` | `components/shell.tsx` | — | `{ inAppShell, currentGroupId, refreshGroups() }` (no-ops outside a shell) |
 | `useCurrentGroup(groupId)` | `components/shell.tsx` | `string \| null \| undefined` | Marks the sidebar's current group while mounted; remembers it as the last group |
 | `ShellHeader` | `components/shell-header.tsx` | `title, context?, back?: { href, label }, actions?, titleId?` | Desktop page header: back link (parent's name), h1 (`title` 22/28), one context line, actions right (buttons render at natural width). Pass to `Screen header` |
 | `DataTable<T>` | `components/data-table.tsx` | `columns: DataTableColumn<T>[], rows, rowKey, caption, captionVisible?, sort? + onSortChange? \| defaultSort?, maxHeight?, empty?, mono?` | Column = `{ key, header, cell(row,i), sortValue?, align?: "start"\|"end", width?, headerHidden?, className? }`. Sortable headers are buttons, `aria-sort` on the `<th>`; sticky header (to the viewport, or inside the panel with `maxHeight`); 56 px rows; `--surface-raised` row hover; rows are `group/row` |
 | `StatusRow` | `components/status-row.tsx` | `state: "running" \| "done" \| "failed", title, body?, action?, trailing?` | running = indeterminate silver line (static under reduced motion), `role="status"`; done = success check; failed = `--danger` icon + title, `role="alert"`, `action` button(s); `trailing` for an `OverflowMenu` (Discard) |
-| `FooterLinks` | `components/footer-links.tsx` | `settings?` | 48 px rows: eye-off "Who can see what" (+ "Settings"). Hidden ≥ lg in a shell |
+| `FooterLinks` | `components/footer-links.tsx` | `settings?` | 48 px rows: eye-off "Who can see what" (+ "Treasury" and "Settings"). Hidden ≥ lg in a shell |
 | `CountBadge` | `components/badges.tsx` | `count, label` | See table above |
 | `HIDE_IN_SHELL_LG` / `SHOW_IN_SHELL_LG` / `REVEAL_ON_ROW_HOVER` | `components/shell-classes.ts` | class strings | Last one: put on a row action (e.g. `OverflowMenu className`) inside a DataTable row — hidden until row hover/focus at ≥ lg on hover devices, always visible on touch / below lg |
 

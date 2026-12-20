@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AppBar, Card, HIDE_IN_SHELL_LG, Icon, Illustration, Screen, Section, ShellHeader, SmallGroupWarning } from "@/components";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
+import { treasuryRoutes } from "@/lib/treasury/routes";
 
 export const metadata: Metadata = { title: copy.privacy.title };
 
@@ -66,6 +68,26 @@ export default function PrivacyPage() {
               </li>
             ))}
           </ul>
+        </Section>
+
+        <Section title={copy.privacy.treasury.title}>
+          <p className="text-body text-text-2">{copy.privacy.treasury.body}</p>
+          <ul className="flex flex-col gap-card-gap">
+            {copy.privacy.treasury.items.map((item) => (
+              <li key={item.title}>
+                <Card className="flex flex-col gap-1">
+                  <p className="text-heading text-text-1">{item.title}</p>
+                  <p className="text-body text-text-2">{item.body}</p>
+                </Card>
+              </li>
+            ))}
+          </ul>
+          <Link
+            href={treasuryRoutes.limits}
+            className="inline-flex min-h-12 items-center self-start text-label text-text-2 underline underline-offset-4 hover:text-text-1"
+          >
+            {copy.privacy.treasury.limitsLink}
+          </Link>
         </Section>
       </Screen>
     </>

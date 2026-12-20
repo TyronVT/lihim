@@ -16,6 +16,7 @@ import { Icon } from "./icons";
 import { Skeleton } from "./skeleton";
 import { Lockup } from "./wordmark";
 import { APP_HOME, LANDING } from "@/lib/routes";
+import { treasuryRoutes } from "@/lib/treasury/routes";
 
 // ---------------------------------------------------------------------------
 // Context
@@ -118,7 +119,7 @@ const sidebarItem =
 
 /**
  * Lockup, "Your groups" (open-poll badges, current group marked with a 2 px --accent bar and
- * aria-current), "New group", then "Who can see what", "Settings" and the signed-in name.
+ * aria-current), "New group", then "Treasury", "Who can see what", "Settings" and the signed-in name.
  * Replaces Home's list and L3's switcher at ≥ lg. Only fetches at ≥ lg.
  */
 export function Sidebar() {
@@ -150,6 +151,11 @@ export function Sidebar() {
       </div>
 
       <div className="flex flex-col gap-0.5 border-t border-border px-3 pt-3 pb-4">
+        <Link href={treasuryRoutes.start} className={sidebarItem}>
+          <Icon icon="treasury" className="shrink-0" />
+          {copy.shell.treasury}
+          <span className="ml-auto text-caption text-text-3">{copy.shell.treasuryNote}</span>
+        </Link>
         <Link href="/privacy" className={sidebarItem} aria-current={pathname === "/privacy" ? "page" : undefined}>
           <Icon icon="anonymous" className="shrink-0" />
           {copy.shell.privacy}
@@ -231,7 +237,9 @@ function SidebarGroupLink({ group, current, exact }: { group: GroupSummary; curr
 // ---------------------------------------------------------------------------
 
 /**
- * Top bar: Lockup, "Who can see what", and "Sign in" (signed out) or "Your groups" (signed in).
+ * Top bar: Lockup, "Treasury", "Who can see what", and "Sign in" (signed out) or "Your groups"
+ * (signed in). The treasury has no "Sign in": it needs no account, and a sign-in that returns to a
+ * treasury would show the server both at the same time.
  * FocusedShell shows it at ≥ lg; a compact screen that wants it (L9, R8) renders
  * `<FocusedTopBar className="lg:hidden" />` itself instead of an AppBar.
  */
@@ -239,6 +247,7 @@ export function FocusedTopBar({ className }: { className?: string }) {
   const pathname = usePathname();
   const session = useSession();
   const signedIn = session.status === "signed-in";
+  const inTreasury = pathname.startsWith(treasuryRoutes.start);
   return (
     <header className={cn("sticky top-0 z-30 border-b border-border bg-bg pt-[env(safe-area-inset-top)]", className)}>
       <div className="mx-auto flex h-16 w-full items-center gap-2 px-gutter lg:px-8">
@@ -247,18 +256,36 @@ export function FocusedTopBar({ className }: { className?: string }) {
         </Link>
         <nav aria-label={copy.shell.footerLabel} className="ml-auto flex items-center gap-1">
           <Link
+            href={treasuryRoutes.start}
+            aria-current={pathname === treasuryRoutes.start ? "page" : inTreasury ? "true" : undefined}
+            className="inline-flex min-h-12 items-center gap-2 rounded-md px-3 text-label text-text-2 transition-colors duration-fast hover:text-text-1"
+          >
+            {copy.shell.treasury}
+            <span className="sr-only text-caption text-text-3 md:not-sr-only">{copy.shell.treasuryNote}</span>
+          </Link>
+          <Link
             href="/privacy"
             aria-current={pathname === "/privacy" ? "page" : undefined}
-            className="inline-flex min-h-12 items-center gap-2 rounded-md px-3 text-label text-text-2 transition-colors duration-fast hover:text-text-1"
+            className="inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-md px-3 text-label text-text-2 transition-colors duration-fast hover:text-text-1"
           >
             <Icon icon="anonymous" className="shrink-0" />
             {/* Icon-only below sm so the bar fits 360 px; the words stay for screen readers. */}
             <span className="sr-only sm:not-sr-only">{copy.shell.privacy}</span>
           </Link>
-          {pathname !== "/signin" && session.status !== "loading" && (
-            <Button asChild variant="secondary" block={false} className="px-4" icon={signedIn ? "groups" : "passkey"}>
-              <Link href={signedIn ? APP_HOME : signInHref(pathname)}>{signedIn ? copy.shell.groupsHome : copy.shell.signIn}</Link>
+          {signedIn ? (
+            <Button asChild variant="secondary" block={false} className="px-4" icon="groups">
+              <Link href={APP_HOME}>
+                <span className="sr-only sm:not-sr-only">{copy.shell.groupsHome}</span>
+              </Link>
             </Button>
+          ) : (
+            pathname !== "/signin" &&
+            !inTreasury &&
+            session.status !== "loading" && (
+              <Button asChild variant="secondary" block={false} className="px-4 max-sm:[&>svg]:hidden" icon="passkey">
+                <Link href={signInHref(pathname)}>{copy.shell.signIn}</Link>
+              </Button>
+            )
           )}
         </nav>
       </div>

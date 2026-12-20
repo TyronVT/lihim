@@ -16,6 +16,7 @@ export const Icons = {
   copy: G.Copy,
   verify: G.Verify,
   invite: G.Invite,
+  treasury: G.Treasury,
   passkey: G.Passkey,
   createAccount: G.CreateAccount,
   signOut: G.SignOut,
