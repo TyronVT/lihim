@@ -17,7 +17,6 @@ export const treasuryCopy = {
     description:
       "Money that a group controls together. A treasury is not anonymous: its members, payments and revealed votes are public. It uses the Stellar test network, so this money is not real.",
     testnet: "Test network",
-    limitsLink: "Limits",
     /** In the menu, for a visitor who has no groups here. */
     lihimHome: "Lihim home",
     barLabel: "Treasury",
@@ -710,7 +709,6 @@ export const treasuryCopy = {
   limits: {
     title: "Limits of the treasury",
     description: "Read this page before you use a treasury, even for a test.",
-    back: "Treasury",
     sections: [
       {
         title: "Only for tests",

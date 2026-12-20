@@ -5,8 +5,8 @@ import {
   AppBar,
   Button,
   CopyButton,
-  FooterLinks,
   Illustration,
+  InfoLink,
   Notice,
   SHOW_IN_SHELL_LG,
   Screen,
@@ -128,6 +128,7 @@ export function SignInScreen() {
         backHref={LANDING}
         backLabel={creating ? copy.signin.title : copy.brand.name}
         onBack={creating ? () => switchTo("signin") : undefined}
+        right={<InfoLink />}
       />
       <Screen width="form" className="lg:pt-16">
         <div className="flex flex-col gap-section lg:mx-auto lg:w-full lg:max-w-[440px] lg:rounded-lg lg:border lg:border-border lg:bg-surface lg:p-8 lg:shadow-raised">
@@ -206,7 +207,6 @@ export function SignInScreen() {
             </div>
           )}
         </div>
-        <FooterLinks />
       </Screen>
     </>
   );

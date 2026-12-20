@@ -8,9 +8,9 @@ import {
   Card,
   CopyButton,
   EmptyState,
-  FooterLinks,
   Icon,
   Illustration,
+  InfoLink,
   Notice,
   PinnedFooter,
   SHOW_IN_SHELL_LG,
@@ -69,7 +69,7 @@ export function JoinLoading() {
   const signedIn = useSession().status === "signed-in";
   return (
     <>
-      <AppBar title={copy.join.title} backHref={signedIn ? APP_HOME : undefined} />
+      <AppBar title={copy.join.title} backHref={signedIn ? APP_HOME : undefined} right={<InfoLink />} />
       <Screen width="form" className={SKELETON_NOW}>
         <div role="status" className={cn(LG_CARD, "gap-4")}>
           <span className="sr-only">{copy.common.loading}</span>
@@ -127,7 +127,7 @@ export function JoinFlow({ token }: { token: string }) {
 
   return (
     <>
-      <AppBar title={copy.join.title} backHref={signedIn ? APP_HOME : undefined} />
+      <AppBar title={copy.join.title} backHref={signedIn ? APP_HOME : undefined} right={<InfoLink />} />
       {preview.status === "error" ? (
         <Screen width="form">
           <h1 className={LG_H1}>{copy.join.title}</h1>
@@ -350,7 +350,6 @@ function InvitePreviewScreen({
           )}
         </div>
 
-        <FooterLinks />
       </Screen>
       <PinnedFooter>
         {problem}
@@ -373,7 +372,7 @@ function Joined({ groupId }: { groupId: string }) {
 
   return (
     <>
-      <AppBar title={copy.join.title} />
+      <AppBar title={copy.join.title} right={<InfoLink />} />
       <Screen withFooter width="form">
         <div className={LG_CARD}>
           <div role="status" className="flex animate-fade-in flex-col items-center gap-4 pt-6 text-center lg:pt-0">
@@ -386,7 +385,6 @@ function Joined({ groupId }: { groupId: string }) {
           <AlertsAsk />
           {primary(LG_PRIMARY)}
         </div>
-        <FooterLinks />
       </Screen>
       <PinnedFooter>{primary()}</PinnedFooter>
     </>

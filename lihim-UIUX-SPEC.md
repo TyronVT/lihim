@@ -182,9 +182,15 @@ signed in, "Sign in" becomes "Your groups".
 | `/g/[groupId]/polls/new` | L5 Create poll (admin) | App | → L0 |
 | `/p/[pollId]` | L6 Answer | App | → L0, then back |
 | `/p/[pollId]/results` | L7 Results | App | → L0, then back |
-| `/privacy` | L8 Who can see what | App if signed in, else Focused | Yes |
+| `/info` | List of the pages that only explain, behind the "i" of each bar | App if signed in, else Focused | Yes |
+| `/info/privacy` | L8 Who can see what | App if signed in, else Focused | Yes |
+| `/info/limits` | Limits of the treasury | App if signed in, else Focused | Yes |
 | `/verify/[pollId]` | L9 Verify (public) | Focused | Yes |
 | `/settings` | **L10 Settings** (new) | App | → L0 |
+
+**Changed on 2026-12-20, replaces R14:** pages that only explain are below `/info`, behind one "i" in each
+bar. The footer rows, sidebar items and top bar links "Who can see what" in this document are gone. The
+anonymity line on a poll still opens L8.
 
 "→ L0, then back": redirect to `/signin?next=<path>` and return after sign-in.
 Push notification URLs (`/p/…`, `/g/…`, decision D6) go through the same rule.

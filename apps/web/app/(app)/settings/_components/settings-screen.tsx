@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { AppBar, Button, HIDE_IN_SHELL_LG, Icon, ListRow, Screen, Section, ShellHeader, Switch, TextField, ThemeSelect, notify } from "@/components";
+import { AppBar, Button, HIDE_IN_SHELL_LG, Icon, Screen, Section, ShellHeader, Switch, TextField, ThemeSelect, notify } from "@/components";
 import { useNavigate } from "@/components/link";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { disableAlerts, enableAlerts, useAlertsState } from "@/lib/alerts";
 import { DISPLAY_NAME_MAX, cleanDisplayName, displayNameError, signOut, updateDisplayName, useSession } from "@/lib/session";
 import { APP_HOME, LANDING } from "@/lib/routes";
+import { InfoList } from "../../info/_components/info-list";
 import { dropAllDrafts } from "../../_shell/drafts";
 
 /**
@@ -39,9 +40,9 @@ export function SettingsScreen() {
           <ThemeSelect />
         </SettingsSection>
 
-        {/* At ≥ lg the sidebar has this link. */}
-        <SettingsSection title={copy.settings.privacyTitle} className={HIDE_IN_SHELL_LG}>
-          <ListRow href="/privacy" title={copy.shell.privacy} leading={<Icon icon="anonymous" className="shrink-0 text-text-2" />} />
+        {/* At ≥ lg the sidebar has the "i". */}
+        <SettingsSection title={copy.info.title} className={HIDE_IN_SHELL_LG}>
+          <InfoList />
         </SettingsSection>
 
         <SettingsSection title={copy.settings.accountTitle}>

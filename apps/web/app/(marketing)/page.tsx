@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Button, Icon, Illustration, Lockup, OverflowMenu, type OverflowMenuItem } from "@/components";
+import { Button, Icon, Illustration, InfoLink, Lockup, OverflowMenu, type OverflowMenuItem } from "@/components";
 import { Link } from "@/components/link";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
-import { APP_HOME, LANDING } from "@/lib/routes";
+import { APP_HOME, INFO, INFO_PRIVACY, LANDING } from "@/lib/routes";
 import { treasuryRoutes } from "@/lib/treasury/routes";
 import { landingCopy as t } from "./_components/copy";
 import { ExamplePoll } from "./_components/example-poll";
@@ -164,7 +164,7 @@ export default function WelcomePage() {
                 <Link href="/groups/new">{t.last.cta}</Link>
               </Button>
               <Button asChild variant="secondary" size="large" icon="anonymous" className={ACTION}>
-                <Link href="/privacy">{copy.common.privacyLink}</Link>
+                <Link href={INFO_PRIVACY}>{copy.common.privacyLink}</Link>
               </Button>
             </div>
           </div>
@@ -179,8 +179,8 @@ const MENU: OverflowMenuItem[] = [
   { label: t.nav.how, icon: "list", href: "#how" },
   { label: t.nav.proof, icon: "verified", href: "#zk" },
   { label: t.nav.technology, icon: "info", href: "#stack" },
-  { label: copy.common.privacyLink, icon: "anonymous", href: "/privacy" },
   { label: t.nav.treasury, icon: "treasury", href: treasuryRoutes.start },
+  { label: copy.shell.info, icon: "info", href: INFO },
 ];
 
 function TopBar() {
@@ -201,12 +201,10 @@ function TopBar() {
           <a href="#stack" className={link}>
             {t.nav.technology}
           </a>
-          <Link href="/privacy" className={link}>
-            {copy.common.privacyLink}
-          </Link>
           <Link href={treasuryRoutes.start} className={cn(link, "gap-2")}>
             {copy.shell.treasury} <span className="text-caption text-text-3">{copy.shell.treasuryNote}</span>
           </Link>
+          <InfoLink />
         </nav>
         <OpenInBar heroId={HERO_OPEN} />
         <OverflowMenu icon="menu" label={copy.shell.menu} items={MENU} className="-mr-3 min-[72rem]:hidden" />
