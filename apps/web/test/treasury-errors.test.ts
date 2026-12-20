@@ -20,7 +20,7 @@ describe("explainError", () => {
     [{ message: "Request failed with status code 503" }, errors.network],
     [new Error("HostError: Error(Contract, #13)\n event log"), errors.tokenTrustline],
     [new Error("HostError: Error(Contract, #99)"), errors.tokenOther],
-    [new Error("Account not found: GABC"), errors.accountMissing],
+    [new Error("Account not found: GABC"), errors.accountUnread],
     [new AssembledTransaction.Errors.UserRejected("no"), errors.declined],
     [new WalletChangedError(), errors.walletChanged],
     [new NotTreasuryError("missing"), load.missing],
@@ -35,5 +35,10 @@ describe("explainError", () => {
     expect(explainError(new TypeError("Failed to fetch"), { signed: true })).toEqual({ message: errors.uncertain, uncertain: true });
     expect(explainError(new SentTransaction.Errors.SendFailed('{"status": "DUPLICATE"}'), { signed: true }).uncertain).toBe(true);
     expect(explainError(new SentTransaction.Errors.SendFailed('{"status": "ERROR"}'), { signed: true }).uncertain).toBe(false);
+  });
+
+  it("says that a transaction was sent when the network refused it", () => {
+    const refused = new Error("transaction abc123 failed on-chain; check the treasury's status and try again");
+    expect(explainError(refused, { signed: true })).toEqual({ message: errors.failedOnChain, uncertain: false, failedOnChain: true });
   });
 });

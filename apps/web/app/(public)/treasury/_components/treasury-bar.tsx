@@ -15,11 +15,11 @@ export function TreasuryBar() {
         </span>
         <Link
           href={treasuryRoutes.limits}
-          className="inline-flex min-h-12 items-center text-label text-text-2 underline underline-offset-4 hover:text-text-1"
+          className="inline-flex min-h-12 min-w-12 items-center justify-center text-label text-text-2 underline underline-offset-4 hover:text-text-1"
         >
           {treasuryCopy.area.limitsLink}
         </Link>
-        <div className="ml-auto">
+        <div tabIndex={-1} className="ml-auto outline-none">
           <WalletButton />
         </div>
       </div>

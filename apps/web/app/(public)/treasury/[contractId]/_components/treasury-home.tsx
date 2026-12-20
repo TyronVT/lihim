@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { NATIVE_TOKEN, formatAmount } from "@lihim/treasury";
+import { formatAmount } from "@lihim/treasury";
 import { Button, Card, Notice, Section } from "@/components";
 import { copy } from "@/lib/copy";
 import { formatWhen } from "@/lib/format";
@@ -15,6 +15,7 @@ import { useTreasury } from "@/lib/treasury/treasury-context";
 import { useWallet } from "@/lib/treasury/wallet";
 import { Address } from "../../_components/address";
 import { ShareLink } from "../../_components/share-link";
+import { StaleNotice } from "../../_components/stale-notice";
 import { TreasuryScreen } from "../../_components/treasury-screen";
 import { ActivityList } from "./activity-list";
 import { ProposalList } from "./proposal-list";
@@ -22,7 +23,7 @@ import { ProposalList } from "./proposal-list";
 const c = treasuryCopy.home;
 
 export function TreasuryHome() {
-  const { contractId, status, token, stale, reading, reload } = useTreasury();
+  const { contractId, status, token, reading, reload } = useTreasury();
   const { config, members, spending } = status;
   const { address } = useWallet();
   const now = useLedgerNow();
@@ -44,11 +45,7 @@ export function TreasuryHome() {
       title={name || treasuryCopy.area.title}
       back={{ href: treasuryRoutes.start, label: treasuryCopy.start.savedTitle }}
     >
-      {stale && (
-        <Notice tone="warning" title={treasuryCopy.proposal.staleTitle}>
-          {treasuryCopy.proposal.stale}
-        </Notice>
-      )}
+      <StaleNotice />
       {isNew && share}
       <Section
         title={c.balance}
@@ -61,9 +58,9 @@ export function TreasuryHome() {
         <Card className="flex flex-col gap-4">
           <p className="text-display break-words text-text-1 tabular">{unit(status.balance)}</p>
           <dl className="flex flex-col">
-            {token.id !== NATIVE_TOKEN && (
-              <Fact label={token.issuer ? c.issuer(token.code) : c.tokenContract}>
-                <Address value={token.issuer ?? token.id} />
+            {token.issuer && (
+              <Fact label={c.issuer(token.code)}>
+                <Address value={token.issuer} />
               </Fact>
             )}
             <Fact label={c.contract}>
@@ -94,6 +91,7 @@ export function TreasuryHome() {
               : `${formatWhen(Number(spending.period_end) * 1000)}${now === null ? "" : ` (${c.left(formatDuration(spending.period_end - now, 2))})`}`}
           </Fact>
         </Facts>
+        <p className="text-caption text-text-3">{treasuryCopy.proposal.timeZone}</p>
       </Section>
 
       <Section title={c.proposalsTitle}>
@@ -129,6 +127,7 @@ export function TreasuryHome() {
 
       <Section title={treasuryCopy.history.title}>
         <ActivityList />
+        <p className="text-caption text-text-3">{treasuryCopy.proposal.timeZone}</p>
       </Section>
 
       {!isNew && share}

@@ -5,7 +5,7 @@ import { treasuryCopy } from "./copy";
 /** The contract ID in the link or the form does not lead to a Lihim treasury. */
 export class NotTreasuryError extends Error {
   override name = "NotTreasuryError";
-  constructor(readonly reason: "invalidId" | "missing" | "otherContract") {
+  constructor(readonly reason: "invalidId" | "missing" | "otherContract" | "otherToken") {
     super(`not a treasury: ${reason}`);
   }
 }
@@ -23,6 +23,7 @@ function textOf(error: unknown): string {
 }
 
 const TOKEN_ERRORS: Record<string, string> = {
+  6: errors.accountMissing,
   10: errors.tokenBalance,
   13: errors.tokenTrustline,
   14: errors.tokenNoAccount,
@@ -32,6 +33,8 @@ export interface Explained {
   message: string;
   /** The transaction may still go through, so do not say that nothing was sent. */
   uncertain: boolean;
+  /** The network has the transaction and refused it, so something was sent: its fee is paid. */
+  failedOnChain?: true;
 }
 
 /**
@@ -60,12 +63,13 @@ export function explainError(error: unknown, { signed = false } = {}): Explained
   }
   // DUPLICATE: the network already has this transaction, so it can still go through.
   if (error instanceof SentTransaction.Errors.SendFailed && !text.includes('"DUPLICATE"')) return sure(errors.notAccepted);
-  if (/^transaction \S+ failed on-chain/.test(text)) return sure(errors.failedOnChain);
+  if (/^transaction \S+ failed on-chain/.test(text)) return { ...sure(errors.failedOnChain), failedOnChain: true };
   if (signed) return { message: errors.uncertain, uncertain: true };
 
   const tokenError = /Error\(Contract, #(\d+)\)/.exec(text)?.[1];
   if (tokenError) return sure(TOKEN_ERRORS[tokenError] ?? errors.tokenOther);
-  if (/^Account not found/.test(text)) return sure(errors.accountMissing);
+  // The Stellar SDK says this for a failed connection too.
+  if (/^Account not found/.test(text)) return sure(errors.accountUnread);
   if (/failed to fetch|networkerror|load failed|network error|fetch failed|timeout|status code (429|5\d\d)/i.test(text)) {
     return sure(errors.network);
   }

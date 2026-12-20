@@ -68,8 +68,8 @@ Theme: dark default; light via `prefers-color-scheme` or the user override (`<Th
 | `Illustration` | `components/illustration.tsx` | `name: "mark" \| "verified" \| "poll" \| "group", size?=96, alt?="", priority?, tile?=true` | 2×/3× WebP srcSet; ink-950 tile in light mode; `priority` only on L2/L6 success |
 | `Wordmark` | `components/wordmark.tsx` | `size?=22` | "Lihim", Geist 600, −1.5 % |
 | `Lockup` | `components/wordmark.tsx` | `markSize?=40, tagline?` | Mark (≥ 48) or Glyph + wordmark |
-| `ListRow` | `components/list-row.tsx` | `title, meta?, status?, leading?, trailing?, href? \| onClick?` | Card row ≥ 56 px (groups, poll cards, roster). No avatars. `status` = pill in the meta row (R10); `trailing={null}` = no chevron |
-| `Sheet` | `components/sheet.tsx` | `open?, onOpenChange?, trigger?, title, hideTitle?, description?, children?, footer?` | Radix Dialog: bottom sheet < 768, centred 480 dialog ≥ 768 (focus trap, Esc, focus returns) |
+| `ListRow` | `components/list-row.tsx` | `title, meta?, status?, leading?, trailing?, href? \| onClick?, prefetch?` | Card row ≥ 56 px (groups, poll cards, roster). No avatars. `status` = pill in the meta row (R10); `trailing={null}` = no chevron |
+| `Sheet` | `components/sheet.tsx` | `open?, onOpenChange?, trigger?, title, hideTitle?, description?, children?, footer?, onCloseAutoFocus?` | Radix Dialog: bottom sheet < 768, centred 480 dialog ≥ 768 (focus trap, Esc, focus returns to the `trigger`; with no trigger, use `onCloseAutoFocus`) |
 | `ConfirmSheet` | `components/sheet.tsx` | `title, body?, confirmLabel, onConfirm (async ok; throw to stay open), destructive?, trigger? \| open/onOpenChange, busyLabel?, confirmIcon?: IconName \| Glyph` | Remove member etc. |
 | `TextField` / `TextArea` | `components/form.tsx` | `label, hint?, error?, counter?, …input attrs` | 16 px text; error wires aria-invalid/aria-describedby |
 | `Field` | `components/form.tsx` | `id, label, hint?, error?, counter?, children` | Shell for custom controls |

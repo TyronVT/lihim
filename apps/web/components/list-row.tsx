@@ -18,6 +18,8 @@ export interface ListRowProps {
   /** Trailing slot (role chip, overflow button). Defaults to a chevron when `href` is set; `null` = nothing. */
   trailing?: ReactNode;
   href?: string;
+  /** `false`: the server hears of `href` only when the user opens it. */
+  prefetch?: false;
   onClick?: () => void;
   className?: string;
 }
@@ -27,7 +29,7 @@ export interface ListRowProps {
  * Titles wrap to two lines (poll questions get cut to a word or two at 360 px otherwise).
  * Renders a Link with `href`, a button with `onClick`, otherwise a plain div.
  */
-export function ListRow({ title, meta, status, leading, trailing, href, onClick, className }: ListRowProps) {
+export function ListRow({ title, meta, status, leading, trailing, href, prefetch, onClick, className }: ListRowProps) {
   const body = (
     <>
       {leading}
@@ -52,7 +54,7 @@ export function ListRow({ title, meta, status, leading, trailing, href, onClick,
   );
   if (href)
     return (
-      <Link href={href} className={cls}>
+      <Link href={href} prefetch={prefetch} className={cls}>
         {body}
       </Link>
     );

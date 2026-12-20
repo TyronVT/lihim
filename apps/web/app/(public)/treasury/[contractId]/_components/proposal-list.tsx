@@ -70,7 +70,7 @@ export function ProposalList({ viewer, now }: { viewer: Viewer | null; now: bigi
           <p className="text-caption text-text-2 tabular">{c.shown(data.length, status.proposalCount)}</p>
           <Button
             variant="secondary"
-            onClick={() => setLimit(limit + PROPOSAL_PAGE)}
+            onClick={() => setLimit(data.length + PROPOSAL_PAGE)}
             loading={data.length < limit}
             loadingLabel={copy.common.loading}
           >

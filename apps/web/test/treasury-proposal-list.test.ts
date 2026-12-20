@@ -1,6 +1,6 @@
 import type { ProposalState } from "@lihim/treasury";
 import { expect, test } from "vitest";
-import { arrange, newestIds, type ProposalRow } from "@/lib/treasury/proposal-list";
+import { arrange, newestIds, readNewest, type ProposalRow } from "@/lib/treasury/proposal-list";
 
 const row = (id: bigint, phase: ProposalState["phase"], vote?: "Committed"): ProposalRow => ({
   id,
@@ -29,4 +29,16 @@ test("with no wallet, and for an account that is not a member, the list is newes
   const plain = [4n, 3n, 2n, 1n].map((id) => [id, undefined]);
   expect(order(rows, null, 50n)).toEqual(plain);
   expect(order(rows, { address: "G", isMember: false }, 50n)).toEqual(plain);
+});
+
+test("older pages are read while the last one has an open proposal", async () => {
+  const pages: bigint[][] = [];
+  const read = (open: (id: bigint) => boolean, count: bigint) =>
+    readNewest(count, 10, async (ids) => (pages.push(ids), ids), open).then((ids) => [ids.length, pages.splice(0).length]);
+
+  expect(await read((id) => id > 15n, 40n)).toEqual([40, 4]); // 40-31, 30-21, 20-11 (has 16), 10-1
+  expect(await read((id) => id > 35n, 40n)).toEqual([20, 2]);
+  expect(await read(() => false, 40n)).toEqual([10, 1]);
+  expect(await read(() => true, 12n)).toEqual([12, 2]);
+  expect(await read(() => true, 1000n)).toEqual([50, 5]);
 });

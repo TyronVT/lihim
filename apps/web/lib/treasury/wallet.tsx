@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SignTransaction } from "@stellar/stellar-sdk/contract";
 import { notify } from "@/components";
-import { NETWORK, type Signer } from "./client";
+import { NETWORK, addressExists, server, type Signer } from "./client";
 import { treasuryCopy } from "./copy";
 import { WalletChangedError } from "./errors";
 
@@ -29,6 +29,10 @@ export interface Wallet {
   /** Asks the wallet for access. Never rejects: it tells the user what went wrong. */
   connect: () => Promise<void>;
   disconnect: () => void;
+  /** Adds test XLM to the connected account. Rejects if that fails. */
+  fund: () => Promise<void>;
+  /** Goes up after each `fund`, so that a screen can read the account again. */
+  funded: number;
 }
 
 /** The part of the Varial SDK that this file uses. */
@@ -138,6 +142,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       }
       following.current = true;
       await refresh();
+      if (now.status !== "wrong-network") notify.success(messages.connected);
     } catch {
       notify.error(messages.connectFailed);
     }
@@ -151,14 +156,26 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     loadVarial().then((varial) => varial.disconnect()).catch(() => {});
   }, []);
 
+  const [funded, setFunded] = useState(0);
+  const fund = useCallback(async () => {
+    if (!address) return;
+    try {
+      await server.fundAddress(address);
+    } catch (error) {
+      // The faucet also refuses an account that got its XLM in another way.
+      if (!(await addressExists(address))) throw error;
+    }
+    setFunded((count) => count + 1);
+  }, [address]);
+
   const wallet = useMemo<Wallet>(() => {
     const signTransaction: SignTransaction = async (xdr) => {
       if (!following.current) throw new WalletChangedError();
       return signFor(await loadVarial(), address!, xdr);
     };
     const signer = status === "connected" && address ? { address, signTransaction } : null;
-    return { status, address, signer, connect, disconnect };
-  }, [status, address, connect, disconnect]);
+    return { status, address, signer, connect, disconnect, fund, funded };
+  }, [status, address, connect, disconnect, fund, funded]);
 
   return <WalletContext.Provider value={wallet}>{children}</WalletContext.Provider>;
 }

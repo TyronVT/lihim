@@ -13,6 +13,7 @@ import { formatDuration, useLedgerNow } from "@/lib/treasury/time";
 import { useTreasury } from "@/lib/treasury/treasury-context";
 import { useWallet } from "@/lib/treasury/wallet";
 import { TreasuryError, type ProposalState } from "@lihim/treasury";
+import { useReloadOn } from "../../_components/use-reload-on";
 import { TreasuryScreen } from "../../../_components/treasury-screen";
 import { ActionArea } from "./action-area";
 import { Fact, Facts } from "./facts";
@@ -31,7 +32,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   return <OneProposal key={proposalId} id={id} />;
 }
 
-function NotFound({ message }: { message: string }) {
+function NotFound({ message, retry }: { message: string; retry?: () => void }) {
   const { contractId } = useTreasury();
   return (
     <TreasuryScreen title={copy.unknownTitle}>
@@ -39,9 +40,16 @@ function NotFound({ message }: { message: string }) {
         tone="danger"
         title={message}
         action={
-          <Button asChild variant="secondary">
-            <Link href={treasuryRoutes.home(contractId)}>{copy.back}</Link>
-          </Button>
+          <div className="flex flex-col gap-3">
+            {retry && (
+              <Button variant="secondary" icon="retry" onClick={retry}>
+                {shared.common.retry}
+              </Button>
+            )}
+            <Button asChild variant="secondary">
+              <Link href={treasuryRoutes.home(contractId)}>{copy.back}</Link>
+            </Button>
+          </div>
         }
       />
     </TreasuryScreen>
@@ -56,7 +64,7 @@ interface Loaded {
 }
 
 function OneProposal({ id }: { id: bigint }) {
-  const { contractId, status, reload: reloadTreasury } = useTreasury();
+  const { contractId, status, stale, reload: reloadTreasury } = useTreasury();
   const back = { href: treasuryRoutes.home(contractId), label: copy.back };
   const title = copy.title(String(id));
   const [reading, setReading] = useState(false);
@@ -83,6 +91,10 @@ function OneProposal({ id }: { id: bigint }) {
     reloadTreasury();
   }, [reload, reloadTreasury]);
 
+  // The treasury was read when the first of its pages opened. This page compares it with the proposal.
+  useEffect(() => reloadTreasury(), [reloadTreasury]);
+  useReloadOn(status.members.join(), reload);
+
   if (query.status === "loading") {
     return (
       <TreasuryScreen title={title} back={back}>
@@ -96,7 +108,8 @@ function OneProposal({ id }: { id: bigint }) {
   }
   if (query.status === "error") {
     if (query.error instanceof TreasuryError && query.error.code === PROPOSAL_NOT_FOUND) {
-      return <NotFound message={errorMessage(query.error)} />;
+      // It can also be a new one that this RPC node does not have yet.
+      return <NotFound message={errorMessage(query.error)} retry={reload} />;
     }
     return (
       <TreasuryScreen title={title} back={back}>
@@ -118,12 +131,12 @@ function OneProposal({ id }: { id: bigint }) {
   const { kind } = query.data.proposal;
   return (
     <TreasuryScreen title={title} description={kind.tag === "Payment" ? copy.payment : copy.settingsChange} back={back}>
-      {query.data.stale && (
+      {(stale || query.data.stale) && (
         <Notice tone="warning" title={copy.staleTitle}>
           {copy.stale}
         </Notice>
       )}
-      <ProposalBody {...query.data} reload={reload} refresh={refresh} />
+      <ProposalBody {...query.data} refresh={refresh} />
       <Button variant="secondary" icon="retry" loading={reading} loadingLabel={copy.refreshing} onClick={refresh}>
         {copy.refresh}
       </Button>
@@ -134,11 +147,8 @@ function OneProposal({ id }: { id: bigint }) {
 function ProposalBody({
   proposal,
   votes,
-  reload,
   refresh,
 }: Loaded & {
-  /** Reads the proposal again. */
-  reload: () => void;
   /** Reads the proposal and the treasury again. */
   refresh: () => void;
 }) {
@@ -147,7 +157,7 @@ function ProposalBody({
   const now = useLedgerNow();
   const ends = stepEnds(proposal);
   const stepEnded = ends !== null && now !== null && now >= ends;
-  useProgress(contractId, proposal, stepEnded, reload, refresh);
+  useProgress(contractId, proposal, stepEnded, refresh);
 
   // With fewer members than the quorum, the contract needs only all of them.
   const effective = { ...proposal, cancel_quorum: Math.min(proposal.cancel_quorum, status.members.length) };
@@ -162,15 +172,18 @@ function ProposalBody({
           <Skeleton className="h-12" />
         </Section>
       ) : (
-        <ActionArea
-          key={address}
-          proposal={effective}
-          votes={own ?? { vote: undefined, votedToCancel: false }}
-          now={now}
-          onDone={refresh}
-          isMember={address !== null && status.members.includes(address)}
-          stepEnded={stepEnded}
-        />
+        // Takes the focus when the wallet connects, because ActionArea then starts again.
+        <div tabIndex={-1} className="outline-none">
+          <ActionArea
+            key={address}
+            proposal={effective}
+            votes={own ?? { vote: undefined, votedToCancel: false }}
+            now={now}
+            onDone={refresh}
+            isMember={address !== null && status.members.includes(address)}
+            stepEnded={stepEnded}
+          />
+        </div>
       )}
       <MemoCheck hash={proposal.memo_hash} />
       <ProposalVotes proposal={effective} votes={votes} address={address} />
@@ -185,7 +198,7 @@ const progressOf = (p: ProposalState) => [p.phase, p.commits, p.approvals, p.rej
  * Follows the proposal while it is open. When a step ends, reads it until a ledger closes that moves
  * it on. Before that, reads it now and then: another member's reveal can end the step early.
  */
-function useProgress(contractId: string, proposal: ProposalState, stepEnded: boolean, reload: () => void, refresh: () => void) {
+function useProgress(contractId: string, proposal: ProposalState, stepEnded: boolean, refresh: () => void) {
   const { id } = proposal;
   const open = stepEnds(proposal) !== null;
   const progress = progressOf(proposal);
@@ -197,12 +210,8 @@ function useProgress(contractId: string, proposal: ProposalState, stepEnded: boo
     async function read() {
       const next = document.hidden ? null : await loadProposal(contractId, id).catch(() => null);
       if (stopped) return;
-      if (next && progressOf(next) !== progress) {
-        // Somebody executed it, so the treasury's balance or settings changed too.
-        if (next.phase === "Executed") refresh();
-        else reload();
-      }
-      // Goes on until the new state is on screen, because `reload` can fail or ask an RPC node that is behind.
+      if (next && progressOf(next) !== progress) refresh();
+      // Goes on until the new state is on screen, because `refresh` can fail or ask an RPC node that is behind.
       wait = Math.min(wait * 2, 60_000);
       timer = setTimeout(read, wait);
     }
@@ -210,7 +219,7 @@ function useProgress(contractId: string, proposal: ProposalState, stepEnded: boo
       stopped = true;
       clearTimeout(timer);
     };
-  }, [contractId, id, open, progress, stepEnded, reload, refresh]);
+  }, [contractId, id, open, progress, stepEnded, refresh]);
 }
 
 /** The proposal keeps its own rules, so these are not the treasury's settings of today. */

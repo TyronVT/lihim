@@ -1,5 +1,5 @@
 import { LihimTreasury, NATIVE_TOKEN, TESTNET, type TreasuryStatus } from "@lihim/treasury";
-import { Address, Contract, StrKey, TransactionBuilder, Account, rpc, scValToNative } from "@stellar/stellar-sdk";
+import { Address, Contract, Keypair, StrKey, TransactionBuilder, Account, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import type { SignTransaction } from "@stellar/stellar-sdk/contract";
 import { env } from "@/lib/env";
 import { NotTreasuryError } from "./errors";
@@ -53,7 +53,9 @@ async function instanceOf(contractId: string) {
 
 /**
  * Reads a treasury. A contract that runs any other code is refused, because a link can point
- * to a contract that only looks like a treasury and keeps what is deposited.
+ * to a contract that only looks like a treasury and keeps what is deposited. So is one whose token
+ * is not a Stellar Asset Contract: the treasury does not check its token, and the signature for a
+ * deposit also covers any other transfer that the token's own code makes.
  */
 export async function loadTreasury(contractId: string): Promise<LoadedTreasury> {
   if (!StrKey.isValidContract(contractId)) throw new NotTreasuryError("invalidId");
@@ -64,7 +66,9 @@ export async function loadTreasury(contractId: string): Promise<LoadedTreasury> 
     throw new NotTreasuryError("otherContract");
   }
   const status = await openTreasury(contractId).getTreasuryStatus();
-  return { status, token: (await loadToken(status.config.token)) ?? { id: status.config.token, code: "tokens", issuer: null } };
+  const token = await loadToken(status.config.token);
+  if (!token) throw new NotTreasuryError("otherToken");
+  return { status, token };
 }
 
 /** A Stellar Asset Contract's asset, or null if `id` is not one. These always have 7 decimals. */
@@ -80,17 +84,40 @@ export async function loadToken(id: string): Promise<Token | null> {
   return { id, code, issuer };
 }
 
-/** What `address` holds of a token. Throws the token contract's refusal, such as a missing trustline. */
-export async function tokenBalance(tokenId: string, address: string): Promise<bigint> {
+async function readToken(tokenId: string, method: "balance" | "authorized", address: string): Promise<unknown> {
   // A read is only simulated, so its source account does not have to exist.
   const source = new Account("GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF", "0");
   const tx = new TransactionBuilder(source, { fee: "100", networkPassphrase: NETWORK.networkPassphrase })
-    .addOperation(new Contract(tokenId).call("balance", new Address(address).toScVal()))
+    .addOperation(new Contract(tokenId).call(method, new Address(address).toScVal()))
     .setTimeout(0)
     .build();
   const simulation = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(simulation)) throw new Error(simulation.error);
-  return scValToNative(simulation.result!.retval) as bigint;
+  return scValToNative(simulation.result!.retval);
+}
+
+/** What `address` holds of a token. Throws the token contract's refusal, such as a missing trustline. */
+export async function tokenBalance(tokenId: string, address: string): Promise<bigint> {
+  return (await readToken(tokenId, "balance", address)) as bigint;
+}
+
+/** Whether `address` can hold a token: it has a trustline if it needs one, and the issuer did not block it. */
+export async function canHoldToken(tokenId: string, address: string): Promise<boolean> {
+  try {
+    return (await readToken(tokenId, "authorized", address)) as boolean;
+  } catch (error) {
+    if ((error as Error).message.includes("Error(Contract, #13)")) return false;
+    throw error;
+  }
+}
+
+/** Whether Testnet has this account or contract. */
+export async function addressExists(address: string): Promise<boolean> {
+  if (StrKey.isValidContract(address)) return (await instanceOf(address)) !== undefined;
+  // Not `getAccount`: it also says "Account not found" when the network fails.
+  const accountId = Keypair.fromPublicKey(address).xdrPublicKey();
+  const { entries } = await server.getLedgerEntries(xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId })));
+  return entries.length > 0;
 }
 
 /** Close time of the latest ledger, in seconds. The contract's windows follow this clock. */

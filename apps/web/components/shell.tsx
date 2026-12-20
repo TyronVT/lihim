@@ -258,10 +258,10 @@ export function FocusedTopBar({ className }: { className?: string }) {
           <Link
             href={treasuryRoutes.start}
             aria-current={pathname === treasuryRoutes.start ? "page" : inTreasury ? "true" : undefined}
-            className="inline-flex min-h-12 items-center gap-2 rounded-md px-3 text-label text-text-2 transition-colors duration-fast hover:text-text-1"
+            className="inline-flex min-h-12 flex-col justify-center rounded-md px-1 text-label text-text-2 transition-colors duration-fast hover:text-text-1 md:flex-row md:items-center md:gap-2 md:px-3"
           >
             {copy.shell.treasury}
-            <span className="sr-only text-caption text-text-3 md:not-sr-only">{copy.shell.treasuryNote}</span>
+            <span className="text-caption whitespace-nowrap text-text-3">{copy.shell.treasuryNote}</span>
           </Link>
           <Link
             href="/privacy"
@@ -282,7 +282,7 @@ export function FocusedTopBar({ className }: { className?: string }) {
             pathname !== "/signin" &&
             !inTreasury &&
             session.status !== "loading" && (
-              <Button asChild variant="secondary" block={false} className="px-4 max-sm:[&>svg]:hidden" icon="passkey">
+              <Button asChild variant="secondary" block={false} className="px-4 max-sm:px-3 max-sm:[&>svg]:hidden" icon="passkey">
                 <Link href={signInHref(pathname)}>{copy.shell.signIn}</Link>
               </Button>
             )

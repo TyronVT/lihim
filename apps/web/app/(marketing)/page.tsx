@@ -267,10 +267,10 @@ function TopBar() {
             Who can see what
           </Link>
           <Link href={treasuryRoutes.start} className="hover:text-text-1">
-            {copy.shell.treasury} <span className="sr-only">{copy.shell.treasuryNote}</span>
+            {copy.shell.treasury} <span className="text-caption text-text-3">{copy.shell.treasuryNote}</span>
           </Link>
         </nav>
-        <Button asChild block={false} className="min-h-10 px-4">
+        <Button asChild block={false} className="min-h-10 shrink-0 px-4">
           <Link href={APP_HOME}>Open app</Link>
         </Button>
       </div>

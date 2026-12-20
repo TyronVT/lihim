@@ -34,7 +34,7 @@ export function PageHeader({
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       {illustration && <Illustration name={illustration} size={illustrationSize} alt={illustrationAlt} />}
-      <H id={id} className={cn(display ? "text-display" : "text-title", "text-text-1")}>
+      <H id={id} className={cn(display ? "text-display" : "text-title", "break-words text-text-1")}>
         {title}
       </H>
       {description && <p className="text-body text-text-2">{description}</p>}

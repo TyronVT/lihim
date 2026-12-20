@@ -27,6 +27,8 @@ export const treasuryCopy = {
     done: "The transaction is complete.",
     viewTransaction: "View on Stellar Expert",
     failedTitle: "Nothing was sent",
+    failedOnChainTitle: "The transaction failed",
+    feePaid: "Only the network fee was paid.",
     uncertainTitle: "Check the treasury first",
   },
 
@@ -35,6 +37,8 @@ export const treasuryCopy = {
     invalidId: "This is not a valid contract ID. A contract ID starts with C and has 56 characters.",
     missing: "There is no contract with this ID on Stellar Testnet.",
     otherContract: "This contract is not a Lihim treasury. Do not send funds to it.",
+    otherToken:
+      "The token of this treasury is not a Stellar Asset Contract. Such a token can take funds from your account. Do not send funds to this treasury.",
     backToStart: "Go to your treasuries",
   },
 
@@ -70,13 +74,15 @@ export const treasuryCopy = {
     tokenNoAccount: "The account that receives does not exist on Testnet yet, and the amount is too small to create it.",
     tokenOther: "The token contract refused the transfer.",
     accountMissing: "This account does not exist on Testnet yet. Add test XLM to it first.",
+    accountUnread: "Lihim cannot read your account on Testnet. Check your connection. If the account is new, add test XLM to it first.",
     declined: "You declined the signature. Nothing was sent.",
     walletChanged: "The account or network in your wallet changed. Nothing was sent. Check the wallet and try again.",
     wallet: "The wallet could not sign. Nothing was sent.",
     notAccepted: "The network did not accept the transaction. Nothing changed. Try again.",
-    failedOnChain: "The network refused the transaction. Only its fee was paid. Read the page again before you try again.",
+    failedOnChain:
+      "The network refused the transaction. Usually, another transaction changed the treasury first. Only the network fee was paid. Look at the treasury, then try again.",
     uncertain:
-      "The transaction was signed, but the network did not confirm it. It can still go through. Read the page again before you try again.",
+      "The transaction was signed, but the network did not confirm it. It can still go through. Do not send it again until you are sure that it did not.",
     lostSalt:
       "The secret for this sealed vote is not in this browser. Without it, the vote cannot be revealed and does not count.",
     network: "Lihim cannot connect to the Stellar network. Check your connection and try again.",
@@ -93,6 +99,7 @@ export const treasuryCopy = {
     disconnect: "Disconnect",
     open: (shortAddress: string) => `Your wallet: ${shortAddress}`,
     publicNote: "This address is public on the Stellar network. Lihim does not link it to your Lihim account.",
+    connected: "The wallet is connected.",
     connectDeclined: "You declined the connection. The wallet is not connected.",
     connectFailed: "Lihim cannot connect to the wallet. Open Varial, unlock it and try again.",
 
@@ -152,7 +159,6 @@ export const treasuryCopy = {
     contract: "Contract ID",
     balance: "Balance",
     issuer: (code: string) => `Issuer of ${code}`,
-    tokenContract: "Token contract",
     refresh: "Refresh",
     deposit: "Deposit",
     proposePayment: "Propose a payment",
@@ -194,7 +200,7 @@ export const treasuryCopy = {
   proposal: {
     title: (id: string) => `Proposal ${id}`,
     back: "Back to the treasury",
-    refresh: "Read again",
+    refresh: "Refresh",
     refreshing: "Reading…",
     staleTitle: "This page can be out of date",
     stale: "Lihim could not read the newest state. The page shows what it read before.",
@@ -445,13 +451,217 @@ export const treasuryCopy = {
       },
     },
   },
-  deposit: {},
-  payment: {},
-  vote: {},
-  reveal: {},
-  cancel: {},
-  execute: {},
-  proposeSettings: {},
+  deposit: {
+    title: "Deposit",
+    description: "Any account can add funds to this treasury. Your address and the amount are public.",
+    balances: "Balances",
+    treasury: "Treasury",
+    yours: "Your account",
+    noBalance: "Your account cannot deposit now",
+    amount: (token: string) => `Amount in ${token}`,
+    reserveHint: "Keep some XLM in your account for its reserve and the network fee.",
+    tooMuch: (balance: string) => `Your account has only ${balance}.`,
+    finalTitle: "You cannot take a deposit back",
+    finalBody: "After the deposit, the funds belong to the treasury. They can leave it only through a proposal that the members approve.",
+    needWallet: "Connect a wallet on Testnet to deposit.",
+    uncertain: "Press “Refresh” and look at the balances before you deposit again.",
+    done: "The deposit is complete",
+  },
+  payment: {
+    title: "Propose a payment",
+    description: "The treasury pays only if enough members approve the proposal.",
+    needWallet: "Only a member can propose a payment. Connect the wallet of a member on Testnet.",
+    notMember: "Only a member can propose a payment. Choose a member account in your wallet.",
+
+    recipient: "Pay to",
+    recipientHint: "Enter the Stellar address that receives the payment. It starts with G or C.",
+    amount: (token: string) => `Amount in ${token}`,
+    memo: "Memo",
+    memoHint: "Tell the members what the payment is for. Do not write secret information here.",
+    invalidAmount: "Enter an amount more than zero, with at most 7 decimals and no commas. For example, 100.5.",
+    ownAddress: "This is the address of the treasury itself. Enter a different address.",
+    memoMissing: "Enter a memo. The members need it to know what the payment is for.",
+    review: "Review the payment",
+    checking: "Checking the recipient…",
+
+    reviewTitle: "Check the payment",
+    amountRow: "Amount",
+    proposer: "Proposed by",
+    publicTitle: "What other people can see",
+    publicBody:
+      "The recipient, the amount and your address are public. Only a hash of the memo is on the network. After you send the proposal, you get a link that includes the memo. Anyone with that link can read the memo.",
+    submit: "Send the proposal",
+    edit: "Change the payment",
+    uncertain: "The proposal can exist already. Look at the proposals of the treasury before you send it again.",
+    openTreasury: "Open the treasury in a new tab",
+    done: "The proposal is ready. Share its link with the members.",
+
+    warnings: {
+      overCap: {
+        title: "The amount is more than the spending cap",
+        body: "With the settings of today, the treasury can never pay this amount. The members must first approve a higher cap.",
+      },
+      overBalance: {
+        title: "The amount is more than the balance",
+        body: "The treasury does not have enough funds now. It needs a deposit before it can pay.",
+      },
+      noAccount: {
+        title: "The recipient does not exist on Testnet",
+        body: "Make sure that the address is correct. If it is correct, add test XLM to the account before the payment.",
+      },
+      noContract: {
+        title: "There is no contract with this address on Testnet",
+        body: "Make sure that the address is correct. Funds that the treasury sends to a wrong address can be lost.",
+      },
+      cannotReceive: {
+        title: "The recipient cannot receive this token now",
+        body: "The account must have a trustline for the token, and the issuer must permit the account to hold it. Until then, the payment fails.",
+      },
+      unchecked: {
+        title: "Lihim cannot check the recipient now",
+        body: "Make sure that the address exists on Testnet and can receive the token.",
+      },
+    },
+
+    /** On the proposal page, next to a memo that matches. */
+    shareTitle: "Share the proposal and its memo",
+    shareBody: "Send this link to the members. Anyone with the link can read the memo.",
+    copyLink: "Copy the link with the memo",
+  },
+  vote: {
+    choice: "Your choice",
+    before: [
+      "You cannot change your vote after you seal it.",
+      "Everyone can see at once that you voted. Your choice stays sealed until you reveal it.",
+      "When you reveal your vote, your choice becomes public and stays with your address.",
+    ],
+    /** The reveal has a start and an end, so say both before the member votes. */
+    comeBack: (from: string, until: string) =>
+      `Come back to reveal your vote after ${from} and before ${until}. A vote that is not revealed does not count.`,
+    seal: "Seal my vote",
+    sealAs: { approve: "Seal my vote: approve", reject: "Seal my vote: reject" },
+    notSaved: "This browser could not save the secret of your vote, so Lihim did not send the vote. Allow this site to save data, then try again.",
+    uncertain:
+      "This browser saved your vote. If this page shows later that your vote is sealed, you do not have to do anything. If not, you can vote again.",
+    sealed: "Your vote is sealed",
+    backup: {
+      title: "Keep the secret of your vote",
+      body: "Reveal your vote from this browser, or keep the backup file. You cannot reveal your vote without one of them.",
+      warning: "Anyone who has the backup file can see your choice. Do not share it.",
+      download: "Download the backup file",
+      lostTitle: "The secret of this vote is not in this browser",
+      lost: "Reveal your vote from the browser that you voted with. You can also load the backup file here after voting ends. If you do not reveal your vote, it does not count.",
+    },
+  },
+  reveal: {
+    saved: "Your sealed choice",
+    savedNote: "This choice comes from this device. It is not public yet.",
+    until: (date: string, left: string) => `Reveal your vote before ${date} (${left} left). After that, it does not count.`,
+    before: "When you reveal your vote, everyone can see your choice. It stays public with your address.",
+    decided: (date: string) =>
+      `The other votes already decided the result, so your vote does not change it. You can reveal it until ${date}.`,
+    submit: "Reveal my vote",
+    done: "Your vote is now public",
+    doneApproved: (date: string) => `Your vote is now public. The proposal is approved, and its delay ends on ${date}`,
+    lostTitle: "The secret of your vote is not in this browser",
+    lost: "Load the backup file, or reveal your vote from the browser that you voted with. Without the secret, your vote counts as an abstention: it does not approve or reject.",
+    readFailedTitle: "Lihim cannot read the saved votes in this browser",
+    load: "Load the backup file",
+    loaded: "The backup file is correct.",
+    refused: {
+      invalid: "This file is not a backup of a sealed vote, or it is damaged.",
+      otherTreasury: "This backup is for a different treasury.",
+      otherProposal: "This backup is for a different proposal.",
+      otherMember: "This backup is for a different member. Check the account in your wallet.",
+      otherVote: "This backup does not match your sealed vote.",
+    },
+    /** In the list of treasuries. */
+    waiting: (count: number) => `${count} ${count === 1 ? "vote" : "votes"} to reveal`,
+  },
+  cancel: {
+    explain:
+      "You can vote to stop this proposal, even if you approved it. If there are enough cancel votes before the delay ends, it stops permanently.",
+    timeLeft: "Time left",
+    confirmTitle: "Vote to cancel this proposal?",
+    confirmBody: "Your cancel vote and your address are public. You cannot take the vote back.",
+    confirmLast: "This is the last vote that is needed. It cancels the proposal permanently.",
+    goBack: "Go back",
+    recorded: "Your cancel vote is recorded",
+    cancelled: "The proposal is cancelled",
+    byOthers: "Other members reached the number of cancel votes first. Your vote is not needed.",
+    delayEnded: "The delay is over. Members cannot cancel this proposal now.",
+  },
+  execute: {
+    payment: {
+      explain: "Any account can send this payment. The funds come from the treasury. Your account pays only the network fee.",
+      done: "Paid",
+      byOther: "Another account sent this payment first. The treasury paid it only one time.",
+      complete: "The treasury sent this payment. It paid it only one time.",
+    },
+    change: {
+      explain:
+        "Any account can apply the new settings. “What it does” on this page shows what changes. Your account pays only the network fee.",
+      done: "Settings changed",
+      byOther: "Another account applied these settings first. They are in force now.",
+      complete: "The new settings are in force now.",
+    },
+    amount: "Amount",
+    newSettings: "The new settings are in force now. “What it does” on this page shows them.",
+    newBalance: "New balance of the treasury",
+    readingBalance: "Reading…",
+    balanceFailed: "Lihim cannot read it now. Look at the page of the treasury.",
+
+    overWholeCap: {
+      title: "This payment is more than the whole spending cap",
+      body: (amount: string, cap: string) =>
+        `The payment is ${amount}, but the cap for one period is ${cap}. The treasury can never pay it with the settings of today.`,
+      then: (expires: string) => `Members must first approve new settings with a higher cap. This proposal expires on ${expires}.`,
+    },
+    overCap: {
+      title: "The spending cap leaves too little in this period",
+      body: (amount: string, remaining: string) => `The payment is ${amount}, but the cap leaves only ${remaining} until the next period.`,
+      wait: (starts: string, expires: string) =>
+        `The next period starts on ${starts}. You can pay then, because this proposal expires after that, on ${expires}.`,
+      expiresFirst: (starts: string, expires: string) =>
+        `The next period starts on ${starts}. This proposal expires before that, on ${expires}. Propose the payment again.`,
+    },
+    lowBalance: {
+      title: "The treasury does not have enough funds",
+      body: (amount: string, balance: string) => `The payment is ${amount}, but the treasury has only ${balance}.`,
+      then: (missing: string, expires: string) => `Deposit ${missing} or more. This proposal expires on ${expires}.`,
+    },
+    noFunds: "The treasury does not have enough funds for this payment.",
+    changeExpired: "This proposal expired. Its settings cannot be applied.",
+    changeRefused: (reason: string) =>
+      `The treasury cannot use these settings now. ${reason} This proposal cannot be applied. Propose new settings.`,
+  },
+  proposeSettings: {
+    title: "Propose new settings",
+    description: "The settings change only if the members approve this proposal. The proposal and your address are public.",
+    review: "Review the changes",
+    reviewTitle: "Check the changes",
+    notMember: "Only a member can propose new settings. Connect the account of a member.",
+    nothingTitle: "There is nothing to propose",
+    nothing: "These settings are the same as the settings of the treasury today. The order of the members does not count.",
+    removeSelf: {
+      title: "You remove yourself",
+      body: "After this change is applied, your account is not a member. It cannot propose, vote, reveal or cancel.",
+    },
+    openTitle: "Proposals that are open now",
+    open: "Each open proposal keeps its approval count, its cancel count and its times. This proposal also uses the rules of today.",
+    openRemoved:
+      "After the change is applied, a removed member cannot vote, reveal a vote or cancel on an open proposal. If that member did not reveal a sealed vote before then, the vote does not count.",
+    openOthers: "A settings proposal sets the member list and all settings. If two are applied, the last one replaces the first.",
+    memo: "Memo",
+    memoHint: "Tell the members why the settings must change. The network keeps only a hash of this text.",
+    memoShare: "The link of the proposal page will contain the memo. Send that link to the members. Anyone who has it can read the memo.",
+    memoMissing: "Enter a memo.",
+    submit: "Propose the changes",
+    needWallet: "Connect the wallet of a member to propose the changes. That account pays the network fee.",
+    edit: "Change the settings",
+    uncertain: "The proposal can exist already. Look at the proposals of the treasury before you send it again.",
+    done: "The proposal is open for votes",
+  },
   /** Must agree with "Limits and trust assumptions" in packages/treasury/README.md. */
   limits: {
     title: "Limits of the treasury",

@@ -21,6 +21,8 @@ export interface SheetProps {
   /** Pinned actions at the bottom of the sheet. */
   footer?: ReactNode;
   className?: string;
+  /** Focus something here if the sheet has no `trigger`, or the focus is lost when it closes. */
+  onCloseAutoFocus?: () => void;
 }
 
 /**
@@ -29,13 +31,14 @@ export interface SheetProps {
  * - medium and up: centred 480 px dialog, radius 16, fades in with an 8 px rise.
  * Both: focus-trapped, Esc / scrim click closes, focus returns to the opener.
  */
-export function Sheet({ open, onOpenChange, trigger, title, hideTitle, description, children, footer, className }: SheetProps) {
+export function Sheet({ open, onOpenChange, trigger, title, hideTitle, description, children, footer, className, onCloseAutoFocus }: SheetProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       {trigger && <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>}
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay data-[state=closed]:opacity-0 data-[state=open]:animate-fade-in" />
         <Dialog.Content
+          onCloseAutoFocus={onCloseAutoFocus}
           className={cn(
             "fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85dvh] w-full max-w-app flex-col rounded-t-lg border border-b-0 border-border bg-surface shadow-raised",
             "data-[state=open]:animate-sheet-in data-[state=closed]:animate-sheet-out",
@@ -87,6 +90,7 @@ export interface ConfirmSheetProps {
   /** May be async; the sheet shows the busy label and closes on success. Throw to keep it open. */
   onConfirm: () => void | Promise<void>;
   busyLabel?: string;
+  onCloseAutoFocus?: SheetProps["onCloseAutoFocus"];
 }
 
 /** Confirmation sheet. Every destructive action goes through one of these. */
@@ -102,6 +106,7 @@ export function ConfirmSheet({
   destructive,
   onConfirm,
   busyLabel = copy.common.loading,
+  onCloseAutoFocus,
 }: ConfirmSheetProps) {
   const [inner, setInner] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -127,6 +132,7 @@ export function ConfirmSheet({
       open={open}
       onOpenChange={setOpen}
       trigger={trigger}
+      onCloseAutoFocus={onCloseAutoFocus}
       title={title}
       description={body}
       footer={

@@ -34,7 +34,9 @@ export function ActionArea({ isMember, stepEnded, ...panel }: ActionAreaProps) {
   const [used, setUsed] = useState<ProposalAction | null>(null);
   const { proposal, votes, now } = panel;
   const actions = stepEnded ? [] : actionsFor(proposal, signer && { isMember, votes }, now);
-  const shown = used && !actions.includes(used) ? [used, ...actions] : actions;
+  // The vote panel also has the backup of a sealed vote, for a member who comes back.
+  const sealed = signer !== null && isMember && !stepEnded && proposal.phase === "Voting" && votes.vote !== undefined;
+  const shown: ProposalAction[] = sealed ? ["vote"] : used && !actions.includes(used) ? [used, ...actions] : actions;
 
   return (
     <Section title={copy.action}>
@@ -46,7 +48,7 @@ export function ActionArea({ isMember, stepEnded, ...panel }: ActionAreaProps) {
           </div>
         );
       })}
-      {actions.length === 0 && <NoAction phase={proposal.phase} isMember={isMember} votes={votes} stepEnded={stepEnded} />}
+      {actions.length === 0 && !sealed && <NoAction phase={proposal.phase} isMember={isMember} votes={votes} stepEnded={stepEnded} />}
     </Section>
   );
 }

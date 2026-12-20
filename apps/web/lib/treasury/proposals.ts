@@ -12,6 +12,14 @@ export async function loadProposal(contractId: string, id: bigint): Promise<Prop
   return openTreasury(contractId).getProposalStatus(id);
 }
 
+/** A new proposal can be missing for some seconds, because an RPC node can be a ledger behind. */
+export async function untilReadable(contractId: string, id: bigint): Promise<void> {
+  for (let tries = 0; tries < 8; tries++) {
+    if (await loadProposal(contractId, id).catch(() => null)) return;
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+  }
+}
+
 export async function loadAccountVotes(contractId: string, id: bigint, address: string): Promise<AccountVotes> {
   const treasury = openTreasury(contractId);
   const [vote, votedToCancel] = await Promise.all([

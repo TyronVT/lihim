@@ -34,6 +34,8 @@ function stepTime(p: ProposalState, step: Step, state: StepState): string | null
     case "voting":
       return copy.until(formatDateTime(p.voting_ends));
     case "reveal":
+      // It can be rejected before the reveal time ends, and the proposal does not say when.
+      if (p.phase === "Rejected") return null;
       return p.approved_at ? copy.approvedOn(formatDateTime(p.approved_at)) : copy.until(formatDateTime(p.reveal_ends));
     case "delay":
       if (p.phase === "Cancelled") return null;

@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import { Button, Notice, Sheet, notify } from "@/components";
 import { useMutation, useQuery } from "@/lib/data/hooks";
 import { truncateMiddle } from "@/lib/format";
-import { server } from "@/lib/treasury/client";
+import { addressExists } from "@/lib/treasury/client";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { useWallet } from "@/lib/treasury/wallet";
 import { Address } from "./address";
@@ -17,10 +17,13 @@ export function WalletButton() {
   const { status, address, connect } = useWallet();
   const [connecting, setConnecting] = useState(false);
 
-  const onConnect = async () => {
+  const onConnect = async ({ currentTarget }: MouseEvent) => {
+    // The button goes away when the wallet connects, so the focus goes to the part of the page that it is in.
+    const around = currentTarget.closest<HTMLElement>("[tabindex='-1']");
     setConnecting(true);
     await connect();
     setConnecting(false);
+    around?.focus({ preventScroll: true });
   };
 
   switch (status) {
@@ -94,26 +97,12 @@ function DisconnectButton() {
   );
 }
 
-async function accountExists(address: string): Promise<boolean> {
-  try {
-    await server.getAccount(address);
-    return true;
-  } catch (error) {
-    if (/^Account not found/.test((error as Error).message)) return false;
-    throw error;
-  }
-}
-
 function Account({ address }: { address: string }) {
-  const exists = useQuery(() => accountExists(address), [address]);
+  const wallet = useWallet();
+  const exists = useQuery(() => addressExists(address), [address]);
   const unfunded = exists.data === false;
   const fund = useMutation(async () => {
-    try {
-      await server.fundAddress(address);
-    } catch (error) {
-      // The faucet also refuses an account that got its XLM in another way.
-      if (!(await accountExists(address))) throw error;
-    }
+    await wallet.fund();
     exists.reload();
     notify.success(copy.funded);
   });

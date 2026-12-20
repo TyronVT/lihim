@@ -48,7 +48,10 @@ export function CreateTreasury() {
         signTransaction: signer.signTransaction,
       }),
     );
-    if (!sent) return;
+    if (!sent) {
+      content.current?.focus({ preventScroll: true }); // the button that had it was disabled
+      return;
+    }
     const { contractId } = sent.treasury.options;
     saveTreasury(contractId); // here too, so that a failed first read does not lose the ID
     notify.success(t.done);
@@ -60,7 +63,8 @@ export function CreateTreasury() {
     setReview(null);
   };
 
-  const pending = tx.state.status === "pending";
+  // After "done", the next page is loading: a second click must not create a second treasury.
+  const pending = tx.state.status === "pending" || tx.state.status === "done";
 
   return (
     <TreasuryScreen

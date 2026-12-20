@@ -30,11 +30,16 @@ export function TxNotice({ state, done = treasuryCopy.tx.done }: { state: TxStat
       );
     case "done":
       return <Notice tone="success" title={done} action={<ExplorerLink hash={state.hash} />} />;
-    case "failed":
+    case "failed": {
+      const { uncertainTitle, failedOnChainTitle, failedTitle } = treasuryCopy.tx;
       return (
-        <Notice tone={state.uncertain ? "warning" : "danger"} title={state.uncertain ? treasuryCopy.tx.uncertainTitle : treasuryCopy.tx.failedTitle}>
+        <Notice
+          tone={state.uncertain ? "warning" : "danger"}
+          title={state.uncertain ? uncertainTitle : state.failedOnChain ? failedOnChainTitle : failedTitle}
+        >
           {state.message}
         </Notice>
       );
+    }
   }
 }
