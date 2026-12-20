@@ -11,7 +11,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "npm run build -w @lihim/sdk && npm run build -w @lihim/relay && npm run build -w @lihim/web",
+    "build": "npm run build -w @lihim/sdk && npm run build -w @lihim/treasury && npm run build -w @lihim/relay && npm run build -w @lihim/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",

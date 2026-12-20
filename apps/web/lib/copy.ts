@@ -7,6 +7,8 @@
  * - Never: blockchain, on-chain, wallet, ZK, proof, nullifier, Stellar, XLM, gas, fee.
  *   Only L9 (`copy.verify`) may say "public record", show hashes, and mention Stellar
  *   in its footnote.
+ *   Exception: the treasury section is in `lib/treasury/copy.ts`, so only /treasury loads it. It may
+ *   say wallet, Stellar, XLM, fee and vote, because a treasury is public and not anonymous.
  * - Never nudge individuals: no "you haven't voted".
  * - English only. "Lihim" (the app name) is the one word that is not English.
  * - Write to ASD-STE100 (Simplified Technical English):

@@ -10,5 +10,6 @@ export type {
   Spending,
   Vote,
 } from "./contract.js";
+export { NATIVE_TOKEN, formatAmount, parseAmount } from "./format.js";
 export * from "./history.js";
 export * from "./votes.js";
