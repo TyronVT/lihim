@@ -1,15 +1,16 @@
 "use client";
 
-import { AppBar, Screen, ShellHeader, SkeletonList } from "@/components";
+import { AppBar, Screen, ShellHeader } from "@/components";
 import { copy } from "@/lib/copy";
 import { repo } from "@/lib/data";
 import { useQuery } from "@/lib/data/hooks";
-import { AdminOnly, GroupError, GroupNotFound } from "../../../_components/states";
+import { AdminOnly, GroupError, GroupNotFound, NewPollLoading } from "../../../_components/states";
 import { PollForm } from "./poll-form";
 
 /** L5 — create poll. Admin only; blocked below the group's min_members. */
 export function NewPollScreen({ groupId }: { groupId: string }) {
   const group = useQuery(() => repo.getGroup(groupId), [groupId]);
+  if (group.status === "loading") return <NewPollLoading groupId={groupId} />;
   const backHref = `/g/${encodeURIComponent(groupId)}`;
 
   if (group.status === "success" && group.data?.role === "admin") {
@@ -21,7 +22,7 @@ export function NewPollScreen({ groupId }: { groupId: string }) {
     <>
       <AppBar title={copy.newPoll.title} backHref={backHref} settings />
       <Screen
-        width={group.status === "loading" ? "full" : "form"}
+        width="form"
         header={
           <ShellHeader
             back={{ href: backHref, label: group.status === "success" && group.data ? group.data.name : copy.common.back }}
@@ -29,9 +30,7 @@ export function NewPollScreen({ groupId }: { groupId: string }) {
           />
         }
       >
-        {group.status === "loading" ? (
-          <SkeletonList count={4} />
-        ) : group.status === "error" ? (
+        {group.status === "error" ? (
           <GroupError error={group.error} groupId={groupId} onRetry={group.reload} />
         ) : !group.data ? (
           <GroupNotFound />

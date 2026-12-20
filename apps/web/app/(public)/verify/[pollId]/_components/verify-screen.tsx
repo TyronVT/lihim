@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import {
   Button,
@@ -22,6 +21,7 @@ import {
   TurnoutMeter,
   type DataTableColumn,
 } from "@/components";
+import { Link } from "@/components/link";
 import { copy } from "@/lib/copy";
 import { cn } from "@/lib/cn";
 import { repo, type AuditRow, type Poll, type PollAudit, type PollOption, type PollResultRow } from "@/lib/data";
@@ -30,6 +30,7 @@ import { env } from "@/lib/env";
 import { formatCount, formatDate, formatTime } from "@/lib/format";
 import { optionLabel } from "@/lib/poll";
 import { LANDING } from "@/lib/routes";
+import { SKELETON_NOW } from "@/lib/skeleton-now";
 
 const PAGE_SIZE = 50;
 
@@ -101,6 +102,18 @@ function contractUrl(contractId: string): string | null {
   return `${env.explorerTxUrl.replace(/\/tx\/?$/, "/contract/")}${encodeURIComponent(contractId)}`;
 }
 
+/** L9 while it opens: from loading.tsx, and then while the public record is read. */
+export function VerifyLoading() {
+  return (
+    <>
+      <FocusedTopBar className="lg:hidden" />
+      <Screen wide className={SKELETON_NOW} header={<ShellHeader title={copy.verify.title} context={copy.verify.intro} />}>
+        <Recounting />
+      </Screen>
+    </>
+  );
+}
+
 /**
  * L9 — Verify this poll (public, no session, no cookies). Compact: the focused top bar (R8)
  * instead of an AppBar, then the compact order. ≥ lg (focused shell, 960): ShellHeader with the
@@ -108,6 +121,7 @@ function contractUrl(contractId: string): string | null {
  */
 export function VerifyScreen({ pollId }: { pollId: string }) {
   const query = useQuery(() => loadRecord(pollId), [pollId]);
+  if (query.status === "loading") return <VerifyLoading />;
   const record = query.status === "success" ? query.data : null;
 
   const title = record?.kind === "closed" ? record.audit.title : record?.kind === "open" ? record.poll.title : copy.verify.title;
@@ -117,7 +131,6 @@ export function VerifyScreen({ pollId }: { pollId: string }) {
     <>
       <FocusedTopBar className="lg:hidden" />
       <Screen wide header={<ShellHeader title={title} context={context} />}>
-        {query.status === "loading" && <Recounting />}
         {query.status === "error" && (
           <>
             <IntroHeader title={copy.verify.title} />

@@ -1,10 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { AppBar, Button, EmptyState, HIDE_IN_SHELL_LG, Notice, Screen, ShellHeader, Skeleton, type ScreenWidth } from "@/components";
+import { Link } from "@/components/link";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { APP_HOME } from "@/lib/routes";
+import { SKELETON_NOW } from "@/lib/skeleton-now";
 
 const BACK = { href: APP_HOME, label: copy.home.title };
 
@@ -12,9 +13,9 @@ const BACK = { href: APP_HOME, label: copy.home.title };
  * Static placeholder shaped like the question + options, so the layout doesn't jump. At ≥ lg the
  * question is in the header band.
  */
-export function PollLoading({ title, width }: { title?: string; width?: ScreenWidth }) {
+function PollLoading({ title, width }: { title: string; width?: ScreenWidth }) {
   return (
-    <>
+    <div className={SKELETON_NOW}>
       <AppBar title={title} backHref={BACK.href} backLabel={BACK.label} settings />
       <Screen
         width={width}
@@ -38,8 +39,18 @@ export function PollLoading({ title, width }: { title?: string; width?: ScreenWi
           <Skeleton className="h-14 rounded-md" />
         </div>
       </Screen>
-    </>
+    </div>
   );
+}
+
+/** L6 while it opens: from loading.tsx, and then while the poll is read. */
+export function VoteLoading() {
+  return <PollLoading title={copy.poll.title} width="form" />;
+}
+
+/** The same for L7. */
+export function ResultsLoading() {
+  return <PollLoading title={copy.results.title} width="full" />;
 }
 
 /** Not found or not a member — deliberately the same message so it doesn't confirm membership. */

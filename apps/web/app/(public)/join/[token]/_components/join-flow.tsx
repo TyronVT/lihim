@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   AnonymityBanner,
@@ -21,6 +20,7 @@ import {
   notify,
   useShell,
 } from "@/components";
+import { Link } from "@/components/link";
 import { enableAlerts, markAlertsAsked, shouldAskForAlerts } from "@/lib/alerts";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
@@ -28,6 +28,7 @@ import { InviteError, PasskeyNotFoundError, repo, type InvitePreview } from "@/l
 import { useQuery } from "@/lib/data/hooks";
 import { formatWhen } from "@/lib/format";
 import { DISPLAY_NAME_MAX, cleanDisplayName, displayNameError, signIn, signUp, useSession } from "@/lib/session";
+import { SKELETON_NOW } from "@/lib/skeleton-now";
 import { PasskeyCancelledError, PasskeyUnsupportedError, unlockGroupIdentity } from "./passkey";
 import { APP_HOME, LANDING } from "@/lib/routes";
 
@@ -61,6 +62,24 @@ function failureOf(e: unknown): Extract<Phase, { kind: "failed" }>["reason"] {
   if (e instanceof PasskeyNotFoundError) return "no-passkey";
   if (e instanceof InviteError) return "invalid";
   return "error";
+}
+
+/** L2 while it opens: from loading.tsx, and then while the invite is read. */
+export function JoinLoading() {
+  const signedIn = useSession().status === "signed-in";
+  return (
+    <>
+      <AppBar title={copy.join.title} backHref={signedIn ? APP_HOME : undefined} />
+      <Screen width="form" className={SKELETON_NOW}>
+        <div role="status" className={cn(LG_CARD, "gap-4")}>
+          <span className="sr-only">{copy.common.loading}</span>
+          <Skeleton className="h-44 w-full" />
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="hidden h-12 w-full lg:block" />
+        </div>
+      </Screen>
+    </>
+  );
 }
 
 /**
@@ -101,7 +120,7 @@ export function JoinFlow({ token }: { token: string }) {
 
   if (phase.kind === "joined") return <Joined groupId={phase.groupId} />;
 
-  const loading = preview.status === "loading" || session.status === "loading";
+  if (preview.status === "loading" || session.status === "loading") return <JoinLoading />;
   const invalid =
     preview.status === "success" &&
     (!preview.data || !preview.data.valid || (phase.kind === "failed" && phase.reason === "invalid"));
@@ -109,16 +128,7 @@ export function JoinFlow({ token }: { token: string }) {
   return (
     <>
       <AppBar title={copy.join.title} backHref={signedIn ? APP_HOME : undefined} />
-      {loading ? (
-        <Screen width="form">
-          <div role="status" className={cn(LG_CARD, "gap-4")}>
-            <span className="sr-only">{copy.common.loading}</span>
-            <Skeleton className="h-44 w-full" />
-            <Skeleton className="h-16 w-full" />
-            <Skeleton className="hidden h-12 w-full lg:block" />
-          </div>
-        </Screen>
-      ) : preview.status === "error" ? (
+      {preview.status === "error" ? (
         <Screen width="form">
           <h1 className={LG_H1}>{copy.join.title}</h1>
           <Notice

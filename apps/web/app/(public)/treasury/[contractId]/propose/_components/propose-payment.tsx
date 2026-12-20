@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { formatAmount, send } from "@lihim/treasury";
 import { Amount, Button, Card, Notice, Panel, notify } from "@/components";
+import { useNavigate } from "@/components/link";
 import { openTreasury } from "@/lib/treasury/client";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { useDraft } from "@/lib/treasury/draft";
@@ -41,7 +41,7 @@ const EMPTY: PaymentInput = { recipient: "", amount: "", memo: "" };
 
 /** Form, then review. What was typed stays until the proposal exists; then its own page opens. */
 export function ProposePayment() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const { contractId, status, token, reload } = useTreasury();
   const wallet = useWallet();
   const [input, setInput, clearInput] = useDraft(`payment:${contractId}`, EMPTY);
@@ -50,7 +50,7 @@ export function ProposePayment() {
     reload();
     setTimeout(reload, 5_000); // the RPC node that answers the first read can be one ledger behind
     notify.success(t.done);
-    router.replace(treasuryRoutes.proposal(contractId, id as bigint) + memoFragment(input.memo));
+    navigate(treasuryRoutes.proposal(contractId, id as bigint) + memoFragment(input.memo), { replace: true });
     clearInput();
   };
   const tx = useTx(`propose:${contractId}`, open);

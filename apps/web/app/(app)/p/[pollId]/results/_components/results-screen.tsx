@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect } from "react";
 import {
   Amount,
@@ -16,6 +15,7 @@ import {
   TurnoutMeter,
   useCurrentGroup,
 } from "@/components";
+import { Link } from "@/components/link";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { repo, type Group, type Poll, type PollResult } from "@/lib/data";
@@ -23,7 +23,7 @@ import { formatAgo, formatAverage, formatWhen } from "@/lib/format";
 import { isSmallGroup, optionLabel, pollDisplayStatus } from "@/lib/poll";
 import { StaleLine, useLiveQuery } from "../../../../_shell/live-query";
 import { ClosingTime } from "../../../../_shell/meta";
-import { PollLoadError, PollLoading, PollNotFound } from "../../_components/states";
+import { PollLoadError, PollNotFound, ResultsLoading } from "../../_components/states";
 
 /** TODO: replace polling with a Supabase Realtime subscription on poll_results. */
 const LIVE_REFRESH_MS = 30_000;
@@ -54,7 +54,7 @@ export function ResultsScreen({ pollId }: { pollId: string }) {
     return () => clearInterval(t);
   }, [open, reload]);
 
-  if (query.status === "loading") return <PollLoading title={copy.results.title} width="full" />;
+  if (query.status === "loading") return <ResultsLoading />;
   if (query.status === "error") return <PollLoadError onRetry={query.reload} />;
   if (!data) return <PollNotFound />;
 

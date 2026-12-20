@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { AppShell, FocusedShell } from "@/components";
+import { AppShell, FocusedShell, Icon } from "@/components";
 import { copy } from "@/lib/copy";
 import { signInHref, useSession } from "@/lib/session";
 
@@ -12,7 +12,7 @@ const PUBLIC_IN_APP = new Set(["/privacy"]);
 /**
  * Client auth gate (P1). Signed out → `router.replace("/signin?next=<path+query>")`, so push
  * links (/p/…, /g/…, D6) come back after sign-in. While the session loads, gated screens
- * render nothing (no flash of data the visitor can't see); /privacy renders as is.
+ * show only a loader (no data the visitor can't see, no sidebar); /privacy renders as is.
  */
 export function AppGate({ children }: { children: ReactNode }) {
   const session = useSession();
@@ -28,7 +28,8 @@ export function AppGate({ children }: { children: ReactNode }) {
   if (session.status === "signed-in") return <AppShell>{children}</AppShell>;
   if (isPublic) return signedOut ? <FocusedShell>{children}</FocusedShell> : <>{children}</>;
   return (
-    <p role="status" className="sr-only">
+    <p role="status" className="flex min-h-dvh items-center justify-center gap-2 text-label text-text-2">
+      <Icon icon="spinner" className="animate-spinner" />
       {copy.common.loading}
     </p>
   );

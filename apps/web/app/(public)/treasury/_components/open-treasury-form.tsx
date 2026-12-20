@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { Button, Panel, TextField } from "@/components";
+import { useNavigate } from "@/components/link";
 import { useMutation } from "@/lib/data/hooks";
 import { loadTreasury } from "@/lib/treasury/client";
 import { treasuryCopy } from "@/lib/treasury/copy";
@@ -14,7 +14,7 @@ const c = treasuryCopy.start;
 
 /** Opens a treasury from its contract ID or a link to it, after a check that it is one. */
 export function OpenTreasuryForm() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const [empty, setEmpty] = useState(false);
@@ -27,7 +27,7 @@ export function OpenTreasuryForm() {
     if (!id) return input.current?.focus();
     try {
       await check.run(id);
-      if (input.current) router.push(treasuryRoutes.home(id)); // not if the person left meanwhile
+      if (input.current) navigate(treasuryRoutes.home(id)); // not if the person left meanwhile
     } catch {
       input.current?.focus(); // `check.error` is the field's message
     }

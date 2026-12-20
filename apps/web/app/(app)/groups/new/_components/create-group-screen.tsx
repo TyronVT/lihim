@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   AppBar,
@@ -19,6 +18,7 @@ import {
   TextField,
   useShell,
 } from "@/components";
+import { Link } from "@/components/link";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { APP_HOME } from "@/lib/routes";

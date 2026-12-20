@@ -11,7 +11,9 @@ export default defineConfig([
         "warn",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_", ignoreRestSiblings: true },
       ],
+      "no-restricted-imports": ["error", { name: "next/link", message: "Use Link from @/components/link: it answers the press at once." }],
     },
   },
+  { files: ["components/link.tsx"], rules: { "no-restricted-imports": "off" } },
   globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts"]),
 ]);

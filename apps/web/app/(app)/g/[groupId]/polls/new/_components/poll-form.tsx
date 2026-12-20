@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   AddCard,
@@ -18,6 +17,7 @@ import {
   notify,
   type IconName,
 } from "@/components";
+import { useNavigate } from "@/components/link";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { PollNotOpenedError, repo, SmallGroupError, type Group, type PollKind } from "@/lib/data";
@@ -103,7 +103,7 @@ function closesAtFor(preset: ClosingPreset, custom: string, now: number): number
 
 /** L5 form. Rendered only for admins, after the group has loaded (so Date.now() is client-only). */
 export function PollForm({ group, backHref }: { group: Group; backHref: string }) {
-  const router = useRouter();
+  const navigate = useNavigate();
   // "now" is a snapshot so render stays pure; refreshed whenever we validate.
   const [now, setNow] = useState(() => Date.now());
   const draftKey = `poll:${group.id}`;
@@ -209,7 +209,7 @@ export function PollForm({ group, backHref }: { group: Group; backHref: string }
     const done = () => {
       sent.current = true;
       dropDraft(draftKey);
-      router.replace(backHref);
+      navigate(backHref, { replace: true });
     };
     try {
       // With NEXT_PUBLIC_DATA=supabase this signs `create_poll` with the per-group admin key and

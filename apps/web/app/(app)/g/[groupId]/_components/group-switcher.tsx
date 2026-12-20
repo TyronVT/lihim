@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { Button, Icon, ListRow, Notice, Sheet, SkeletonList } from "@/components";
+import { Link } from "@/components/link";
 import { copy } from "@/lib/copy";
 import { repo } from "@/lib/data";
 import { useQuery } from "@/lib/data/hooks";

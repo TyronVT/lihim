@@ -1,8 +1,8 @@
-import Link from "next/link";
 import { copy } from "@/lib/copy";
 import { cn } from "@/lib/cn";
 import { treasuryRoutes } from "@/lib/treasury/routes";
 import { Icon } from "./icons";
+import { Link } from "./link";
 import { HIDE_IN_SHELL_LG } from "./shell-classes";
 
 export interface FooterLinksProps {

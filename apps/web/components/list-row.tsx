@@ -1,7 +1,7 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { Icon } from "./icons";
+import { Link } from "./link";
 
 export interface ListRowProps {
   title: ReactNode;

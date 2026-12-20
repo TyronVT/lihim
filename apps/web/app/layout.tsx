@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { NavigationProvider } from "@/components/link";
 import { Toaster } from "@/components/toast";
 import { copy } from "@/lib/copy";
 import { env } from "@/lib/env";
@@ -56,8 +57,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body>
-        {children}
-        <Toaster />
+        <NavigationProvider>
+          {children}
+          <Toaster />
+        </NavigationProvider>
       </body>
     </html>
   );

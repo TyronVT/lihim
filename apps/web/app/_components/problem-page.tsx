@@ -1,6 +1,6 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { Button, FocusedShell, FocusedTopBar, Illustration, Screen } from "@/components";
+import { Link } from "@/components/link";
 import { copy } from "@/lib/copy";
 import { APP_HOME } from "@/lib/routes";
 

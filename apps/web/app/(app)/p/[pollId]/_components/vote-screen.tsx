@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   AppBar,
@@ -17,6 +15,7 @@ import {
   useCurrentGroup,
   type AnswerPhase,
 } from "@/components";
+import { Link, useNavigate } from "@/components/link";
 import { hasAnswered } from "@/lib/answered";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
@@ -28,7 +27,7 @@ import { castVote, prefetchVoteInputs } from "@/lib/vote";
 import { ClosingTime } from "../../../_shell/meta";
 import { ActionNote, PageActions } from "../../../_shell/page-actions";
 import { PrivacyBanner } from "../../../_shell/privacy-banner";
-import { PollLoadError, PollLoading, PollNotFound } from "./states";
+import { PollLoadError, PollNotFound, ResultsLoading, VoteLoading } from "./states";
 
 /**
  * The L6 answer flow as one state machine (P4: tap selects, "Send answer" commits). The
@@ -81,7 +80,7 @@ function devSimulateMs(): number | undefined {
 
 export function VoteScreen({ pollId }: { pollId: string }) {
   const query = useQuery(() => loadVote(pollId), [pollId]);
-  if (query.status === "loading") return <PollLoading title={copy.poll.title} width="form" />;
+  if (query.status === "loading") return <VoteLoading />;
   if (query.status === "error") return <PollLoadError onRetry={query.reload} />;
   if (!query.data) return <PollNotFound />;
   // Keyed by poll so navigating between polls never carries a stage over.
@@ -90,7 +89,7 @@ export function VoteScreen({ pollId }: { pollId: string }) {
 
 function VoteBody({ data, onReload }: { data: VoteData; onReload: () => void }) {
   const { poll, group } = data;
-  const router = useRouter();
+  const navigate = useNavigate();
   const questionId = useId();
   const [stage, setStage] = useState<Stage>(data.answeredBefore ? { kind: "already" } : { kind: "idle" });
   const [selected, setSelected] = useState<number | null>(null);
@@ -116,8 +115,8 @@ function VoteBody({ data, onReload }: { data: VoteData; onReload: () => void }) 
   const resultsHref = `/p/${encodeURIComponent(poll.id)}/results`;
 
   useEffect(() => {
-    if (closedOnLoad) router.replace(resultsHref);
-  }, [closedOnLoad, router, resultsHref]);
+    if (closedOnLoad) navigate(resultsHref, { replace: true });
+  }, [closedOnLoad, navigate, resultsHref]);
 
   // The identity is derived from poll.groupId (off-chain uuid, D1); the proof binds to the
   // frozen root + chain poll id, so the chain group id isn't needed to answer.
@@ -187,7 +186,7 @@ function VoteBody({ data, onReload }: { data: VoteData; onReload: () => void }) 
   useAnswerKeys(picking, choices, pick, send);
 
   // Shaped like L7, where this is going.
-  if (closedOnLoad) return <PollLoading title={copy.results.title} />;
+  if (closedOnLoad) return <ResultsLoading />;
 
   // Map the stage onto the presentational pieces.
   const value = stage.kind === "already" || stage.kind === "late" ? null : selected;

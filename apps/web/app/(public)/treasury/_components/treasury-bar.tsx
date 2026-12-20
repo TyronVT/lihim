@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback } from "react";
 import { Icon, Mark, OverflowMenu } from "@/components";
+import { Link } from "@/components/link";
 import { copy } from "@/lib/copy";
 import { APP_HOME, LANDING } from "@/lib/routes";
 import { useSession } from "@/lib/session";

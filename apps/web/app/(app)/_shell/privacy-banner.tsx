@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { AnonymityBanner, Icon } from "@/components";
+import { Link } from "@/components/link";
 import { copy } from "@/lib/copy";
 
 /** The anonymity line of a screen that collects answers. The whole banner opens "Who can see what". */

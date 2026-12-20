@@ -5,6 +5,7 @@ import { Button, Card, Icon, Notice, SkeletonList, type IconName } from "@/compo
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { explorerUrl } from "@/lib/treasury/client";
+import { SKELETON_NOW } from "@/lib/skeleton-now";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { describeEvent, loadActivity } from "@/lib/treasury/history";
 import { useTreasury } from "@/lib/treasury/treasury-context";
@@ -12,7 +13,6 @@ import { formatDateTime } from "../[proposalId]/_components/proposal-steps";
 import { useKeptQuery } from "./use-kept-query";
 import { useReloadOn } from "./use-reload-on";
 import { useShown } from "./use-shown";
-import { useSkeletonClass } from "./use-skeleton-class";
 
 const c = treasuryCopy.history;
 const PAGE = 10;
@@ -37,9 +37,8 @@ export function ActivityList() {
   const { shown, list, show } = useShown<HTMLOListElement>(5);
   const { data, reload, ...query } = useKeptQuery(() => loadActivity(status), [contractId]);
   useReloadOn(status, reload);
-  const skeleton = useSkeletonClass();
 
-  if (query.status === "loading") return <SkeletonList className={skeleton} />;
+  if (query.status === "loading") return <SkeletonList className={SKELETON_NOW} />;
   // With old rows still there, the notice of the whole page can say it already.
   const failed = query.error !== undefined && !(stale && data) && (
     <Notice

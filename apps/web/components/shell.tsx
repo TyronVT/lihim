@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { copy } from "@/lib/copy";
@@ -13,6 +12,7 @@ import { signInHref, useSession } from "@/lib/session";
 import { CountBadge } from "./badges";
 import { Button } from "./button";
 import { Icon } from "./icons";
+import { Link } from "./link";
 import { OverflowMenu, type OverflowMenuItem } from "./overflow-menu";
 import { Skeleton } from "./skeleton";
 import { Lockup } from "./wordmark";

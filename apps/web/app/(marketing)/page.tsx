@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { Button, Icon, Illustration, Lockup, OverflowMenu, type OverflowMenuItem } from "@/components";
+import { Link } from "@/components/link";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { APP_HOME, LANDING } from "@/lib/routes";

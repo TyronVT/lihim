@@ -225,6 +225,8 @@
   /* Work of unknown length (proving, StatusRow running): one sweep from the start. */
   --animate-progress-indeterminate: progress-sweep 1200ms var(--ease-move) infinite both;
   --animate-spinner: spinner 700ms linear infinite;
+  /* A page that opens: there from the first frame, fast at first, and it never claims to be done. */
+  --animate-navigation: navigation 8s cubic-bezier(0.05, 0.8, 0.1, 1) both;
 
   @keyframes fade-in {
     from {
@@ -237,6 +239,14 @@
     }
     to {
       transform: translateX(250%);
+    }
+  }
+  @keyframes navigation {
+    from {
+      transform: translateX(-85%);
+    }
+    to {
+      transform: translateX(-8%);
     }
   }
   @keyframes spinner {
@@ -300,6 +310,9 @@
  * spring back. A press on a control inside does not press what is around it.
  */
 @utility pressable {
+  &:is(a)[aria-busy="true"] {
+    opacity: 0.6;
+  }
   transition:
     scale var(--motion-snap) var(--ease-glide),
     opacity var(--motion-fast) ease-out,
@@ -320,6 +333,9 @@
 
 /* The same for full-width rows and links: they dim and do not shrink. */
 @utility pressable-row {
+  &:is(a)[aria-busy="true"] {
+    opacity: 0.6;
+  }
   transition:
     opacity var(--motion-fast) ease-out,
     background-color var(--motion-fast) ease-out,
@@ -663,6 +679,7 @@
     --animate-fade-in: fade-in 120ms ease-out backwards;
     --animate-progress-indeterminate: loader-pulse 1400ms ease-in-out infinite;
     --animate-spinner: loader-pulse 1400ms ease-in-out infinite;
+    --animate-navigation: loader-pulse 1400ms ease-in-out infinite;
   }
   *,
   *::before,

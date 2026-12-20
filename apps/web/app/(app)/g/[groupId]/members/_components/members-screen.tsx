@@ -25,9 +25,10 @@ import { copy } from "@/lib/copy";
 import { repo, type Group, type Member } from "@/lib/data";
 import { useQuery } from "@/lib/data/hooks";
 import { formatDate } from "@/lib/format";
+import { SKELETON_NOW } from "@/lib/skeleton-now";
 import { Meta } from "../../../../_shell/meta";
 import { InviteSheet } from "../../_components/invite-sheet";
-import { AdminOnly, GroupError, GroupNotFound } from "../../_components/states";
+import { AdminOnly, GroupError, GroupNotFound, MembersLoading } from "../../_components/states";
 
 const LOCALE = "en-PH";
 /** Rows at first, and for each "Show more". */
@@ -38,6 +39,7 @@ const EXIT_MS = 140;
 /** L4 — admin-only roster: names + joined dates, no avatars. Rows on compact, a sortable table at ≥ lg. */
 export function MembersScreen({ groupId }: { groupId: string }) {
   const group = useQuery(() => repo.getGroup(groupId), [groupId]);
+  if (group.status === "loading") return <MembersLoading groupId={groupId} />;
   const loaded = group.status === "success" ? group.data : null;
   const admin = loaded?.role === "admin" ? loaded : null;
   const backHref = `/g/${encodeURIComponent(groupId)}`;
@@ -76,9 +78,7 @@ export function MembersScreen({ groupId }: { groupId: string }) {
           />
         }
       >
-        {group.status === "loading" ? (
-          <SkeletonList count={5} />
-        ) : group.status === "error" ? (
+        {group.status === "error" ? (
           <GroupError error={group.error} groupId={groupId} onRetry={group.reload} />
         ) : !group.data ? (
           <GroupNotFound />
@@ -170,7 +170,7 @@ function Roster({ group, onChanged }: { group: Group; onChanged: () => void }) {
       <AddingMembers groupId={group.id} onAdded={onAdded} />
 
       {members.status === "loading" ? (
-        <SkeletonList count={5} />
+        <SkeletonList count={5} className={SKELETON_NOW} />
       ) : members.status === "error" ? (
         <GroupError error={members.error} groupId={group.id} onRetry={members.reload} />
       ) : (

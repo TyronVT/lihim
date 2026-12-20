@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { send, type ConfigChange } from "@lihim/treasury";
 import { Button, Notice, Panel, notify } from "@/components";
+import { useNavigate } from "@/components/link";
 import { openTreasury } from "@/lib/treasury/client";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { useDraft } from "@/lib/treasury/draft";
@@ -32,7 +32,7 @@ const MEMO_FIELD = "settings-memo";
 
 /** Form, then review. What was typed stays until the proposal exists; then its page opens. */
 export function ProposeSettings() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const { contractId, status, token, stale, reading, reload } = useTreasury();
   const { address, signer } = useWallet();
   const [today] = useState(() => toInput(status));
@@ -46,7 +46,7 @@ export function ProposeSettings() {
     reload();
     setTimeout(reload, 5_000); // the RPC node that answers the first read can be one ledger behind
     notify.success(t.done);
-    router.replace(treasuryRoutes.proposal(contractId, id as bigint) + memoFragment(memo));
+    navigate(treasuryRoutes.proposal(contractId, id as bigint) + memoFragment(memo), { replace: true });
     clearInput();
     clearMemo();
   };

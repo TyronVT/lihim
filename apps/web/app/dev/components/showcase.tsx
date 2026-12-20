@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import {
   AddCard,
@@ -56,6 +55,7 @@ import {
   type DataTableColumn,
   type IconName,
 } from "@/components";
+import { Link } from "@/components/link";
 import { copy } from "@/lib/copy";
 import { MOCK_GROUP_IDS, RATING_OPTIONS, YES_NO_OPTIONS } from "@/lib/data/mock";
 import type { PollOption } from "@/lib/data/types";

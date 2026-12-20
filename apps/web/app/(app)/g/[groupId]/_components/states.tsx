@@ -1,10 +1,44 @@
 "use client";
 
-import Link from "next/link";
-import { Button, EmptyState, Notice } from "@/components";
+import { AppBar, Button, EmptyState, Notice, Screen, ShellHeader, SkeletonList, type ScreenWidth } from "@/components";
+import { Link } from "@/components/link";
 import { copy } from "@/lib/copy";
 import { ForbiddenError, NotFoundError } from "@/lib/data";
 import { APP_HOME } from "@/lib/routes";
+import { SKELETON_NOW } from "@/lib/skeleton-now";
+
+/** L3 while it opens: from loading.tsx, and then while the group is read. */
+export function GroupLoading() {
+  return (
+    <>
+      <AppBar title={copy.hub.title} backHref={APP_HOME} backLabel={copy.home.title} settings />
+      <Screen width="full" header={<ShellHeader title={copy.hub.title} />}>
+        <SkeletonList count={3} className={SKELETON_NOW} />
+      </Screen>
+    </>
+  );
+}
+
+/** The same for a page of the group (L4, L5). */
+function GroupPageLoading({ groupId, title, width, rows }: { groupId: string; title: string; width?: ScreenWidth; rows: number }) {
+  const backHref = `/g/${encodeURIComponent(groupId)}`;
+  return (
+    <>
+      <AppBar title={title} backHref={backHref} settings />
+      <Screen width={width} header={<ShellHeader back={{ href: backHref, label: copy.common.back }} title={title} />}>
+        <SkeletonList count={rows} className={SKELETON_NOW} />
+      </Screen>
+    </>
+  );
+}
+
+export function MembersLoading({ groupId }: { groupId: string }) {
+  return <GroupPageLoading groupId={groupId} title={copy.roster.title} rows={5} />;
+}
+
+export function NewPollLoading({ groupId }: { groupId: string }) {
+  return <GroupPageLoading groupId={groupId} title={copy.newPoll.title} width="full" rows={4} />;
+}
 
 /** Group missing, or the viewer isn't in it. No hint about which (membership is private). */
 export function GroupNotFound() {
