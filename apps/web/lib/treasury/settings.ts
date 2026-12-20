@@ -1,6 +1,7 @@
-import { NATIVE_TOKEN, formatAmount, parseAmount, type Config, type ConfigChange } from "@lihim/treasury";
+import { NATIVE_TOKEN, formatAmount, type Config, type ConfigChange } from "@lihim/treasury";
 import { StrKey } from "@stellar/stellar-sdk";
 import { treasuryCopy } from "./copy";
+import { amountError, readAmount } from "./payment";
 
 export const MIN_MEMBERS = 2;
 export const MAX_MEMBERS = 20;
@@ -66,10 +67,29 @@ export function toInput({ members, config }: ConfigChange): SettingsInput {
 /** Empty rows do not count as members. */
 export const memberCount = (input: SettingsInput): number => input.members.filter((m) => m.trim()).length;
 
+/** How many members there will be: the filled rows, or all rows until two are filled. */
+export const plannedMembers = (input: SettingsInput): number => {
+  const filled = memberCount(input);
+  return filled >= MIN_MEMBERS ? filled : Math.max(input.members.length, MIN_MEMBERS);
+};
+
+/** The two vote counts as the form shows them: more than half of the members until someone sets one, and never more than all. */
+export function withCounts(input: SettingsInput): SettingsInput {
+  const members = plannedMembers(input);
+  const count = (text: string) => String(text ? Math.min(Number(text), members) : Math.floor(members / 2) + 1);
+  return { ...input, threshold: count(input.threshold), cancel_quorum: count(input.cancel_quorum) };
+}
+
 /** Checks what was typed with the rules of the contract's `check_config`. Does not look at the network. */
 export function parseSettings(
   input: SettingsInput,
 ): { settings: ConfigChange; errors: null } | { settings: null; errors: SettingsErrors } {
+  const { settings, errors } = checkSettings(input);
+  return Object.keys(errors).length ? { settings: null, errors } : { settings, errors: null };
+}
+
+/** The settings as far as they can be read, and what is wrong. A wrong one has no useful value. */
+export function checkSettings(input: SettingsInput): { settings: ConfigChange; errors: SettingsErrors } {
   const t = treasuryCopy.settings;
   const refused = treasuryCopy.errors.contract;
   const errors: SettingsErrors = {};
@@ -78,7 +98,8 @@ export function parseSettings(
   input.members.forEach((text, i) => {
     const member = text.trim();
     if (!member) {
-      if (memberCount(input) < MIN_MEMBERS) errors[`member-${i}`] = refused[300];
+      // One message, on the first empty row.
+      if (memberCount(input) < MIN_MEMBERS && !input.members.slice(0, i).some((m) => !m.trim())) errors[`member-${i}`] = t.memberMissing;
       return;
     }
     if (!StrKey.isValidEd25519PublicKey(member) && !StrKey.isValidContract(member)) errors[`member-${i}`] = t.invalidMember;
@@ -89,10 +110,11 @@ export function parseSettings(
   // No empty row is left to carry the message.
   if (members.length < MIN_MEMBERS && members.length === input.members.length) errors["member-0"] ??= refused[300];
 
-  const quorum = (key: "threshold" | "cancel_quorum", message: string): number => {
+  const quorum = (key: "threshold" | "cancel_quorum"): number => {
     const text = input[key].trim();
     const count = /^\d+$/.test(text) ? Number(text) : 0;
-    if (count < 1 || count > members.length) errors[key] = message;
+    const max = plannedMembers(input); // with fewer than two members, the message is at the members
+    if (count < 1 || count > max) errors[key] = t.invalidQuorum(max);
     return count;
   };
   const duration = (key: DurationKey): bigint => {
@@ -106,12 +128,9 @@ export function parseSettings(
     return seconds;
   };
   const amount = (): bigint => {
-    try {
-      return parseAmount(input.spend_cap.trim());
-    } catch {
-      errors.spend_cap = t.invalidCap;
-      return 0n;
-    }
+    const cap = readAmount(input.spend_cap);
+    if (cap === null) errors.spend_cap = amountError(input.spend_cap);
+    return cap ?? 0n;
   };
   const token = (): string => {
     const id = input.token.trim();
@@ -121,8 +140,8 @@ export function parseSettings(
 
   // The order of the form, so that the first error is the first wrong field on the screen.
   const config: Config = {
-    threshold: quorum("threshold", refused[302]),
-    cancel_quorum: quorum("cancel_quorum", refused[303]),
+    threshold: quorum("threshold"),
+    cancel_quorum: quorum("cancel_quorum"),
     token: token(),
     spend_cap: amount(),
     spend_period: duration("spend_period"),
@@ -131,7 +150,7 @@ export function parseSettings(
     execution_delay: duration("execution_delay"),
     expiry: duration("expiry"),
   };
-  return Object.keys(errors).length ? { settings: null, errors } : { settings: { members, config }, errors: null };
+  return { settings: { members, config }, errors };
 }
 
 export type SettingsWarning = keyof typeof treasuryCopy.settings.warnings;

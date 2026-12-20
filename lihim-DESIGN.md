@@ -137,8 +137,7 @@ functional colours, all desaturated so nothing shouts.
 
 **Dark is the default theme** (it's the brand, and the illustrations are drawn
 for it). Light theme is supported for daylight use on budget phones; the hero
-illustrations always sit on an `--ink-950` tile in light mode rather than being
-redrawn.
+illustrations stand directly on the page in both themes, without a tile.
 
 ### Graphite ramp (from the icons)
 
@@ -217,42 +216,50 @@ little of that, no more:
 
 Fallback: `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`.
 
-Scale (mobile-first at 360 px; one step up at ≥ 768 px for display sizes only):
+Scale (phone first; the desktop size is in brackets). Sizes are in `rem`, so they follow
+the text size of the browser:
 
 | Token | Size / line-height | Weight | Use |
 |---|---|---|---|
-| `display` | 28 / 34 (32 / 38 ≥ 768) | 600 | Poll question on L6, result headline on L7 |
-| `title` | 22 / 28 | 600 | Screen titles |
-| `heading` | 17 / 24 | 600 | Card titles, section heads |
-| `body` | 16 / 24 | 400 | Default; never below 16 for inputs (iOS zoom) |
-| `label` | 14 / 20 | 500 | Buttons, option labels, field labels |
-| `caption` | 13 / 18 | 400 | Hints, timestamps, footnotes |
+| `number` | 48 / 52 | 700 | The one big number of a screen, e.g. a balance (`Amount size="number"`) |
+| `display` | 28 / 34 (32 / 38 ≥ 768) | 700 | The result in one line on L7 |
+| `title` | 28 / 34 (24 / 30 ≥ 1024) | 700 | Screen titles; the poll question on L6 and L7 |
+| `heading` | 20 / 26 (18 / 24 ≥ 1024) | 600 | Card titles, section heads |
+| `button` | 17 / 22 (15 / 20 ≥ 1024) | 600 | Buttons |
+| `body` | 16 / 24 (15 / 22 ≥ 1024) | 400 | Default. Inputs stay 16 at every width (iOS zoom) |
+| `label` | 14 / 20 | 500 | Field labels, chips, segments |
+| `caption` | 13 / 18 | 400 | Hints, timestamps, footnotes, table heads |
 | `mono` | 13 / 18 | 400 | Hashes, roots, tx refs |
 
 Rules:
 
 - Tabular figures (`font-variant-numeric: tabular-nums`) on every count,
   tally, percentage and turnout.
-- Headings −1% tracking; everything else default.
-- Sentence case everywhere. No ALL CAPS except 11 px overline labels
-  (`+6%` tracking), used sparingly.
+- `number`, `display` and `title` −2.5% tracking, `heading` −1.5%; everything else default.
+- The unit stands beside the number, smaller and greyer (`Amount`).
+- Sentence case everywhere. No ALL CAPS in the app.
 - Long hashes are truncated middle-out (`0x7f3a…c91e`) with tap-to-copy and a
-  full-value sheet; never wrap a 64-character hash across lines.
+  full-value sheet. Only the sheet shows the full value, in groups of 8 characters that go
+  to the next line.
 
 ## Layout, spacing, shape
 
-- **Spacing scale (px):** 4, 8, 12, 16, 20, 24, 32, 40, 56. Default gutter 16,
-  card padding 16, gap between cards 12, section gap 32.
+- **Spacing scale (px):** 4, 8, 12, 16, 20, 24, 32, 40, 56. Default gutter 20
+  (32 ≥ 1024), card padding 16, gap between cards 12, section gap 24 (32 ≥ 1024).
 - **Width:** design at 360 px; content max-width 480 px, centred, on larger
-  screens (it's a phone app that also opens on laptops). L9 may widen to
-  720 px for the vote table.
-- **Radius:** 8 (inputs, chips), 12 (buttons, option rows), 16 (cards,
-  sheets), full (avatars-without-faces, badges). The illustrations are soft;
-  nothing in the UI is sharp-cornered.
-- **Touch targets:** ≥ 48 px tall. Option rows on L6 are ≥ 56 px.
+  screens. From 1024 px a screen with a right column may use up to 1200 px
+  (`<Screen width="full">`). L9 may widen to 720 px for the vote table.
+- **Radius:** 8 (cards, sheets, buttons, option rows), 6 (inputs, chips, small
+  controls), 4 (bars, tiny parts). No pill shapes. Fully round only for things that
+  are round by nature: dots, radio marks, the switch, step marks.
+- **Touch targets:** ≥ 44 px; buttons are 56 (primary, and the secondary beside it) or
+  48 on a phone, and 44 from 1024 px. Option rows on L6 are ≥ 56 px.
 - **Navigation:** no global tab bar. Group home (L3) is the hub; screens below
   it use a top app bar with back. A user in several groups gets a group
   switcher at the top of L3.
+- **Back:** left of the title, on the same row, 44 px, icon only (`BackButton`). Same
+  place on the phone bar, the desktop header and the treasury screens.
+- **A dashed outline** means "add something here" (`AddCard`, an empty state with an action).
 
 ## Iconography (UI)
 
@@ -260,9 +267,9 @@ Rules:
   and placement rules: [`design/ICONS.md`](design/ICONS.md). Code:
   `apps/web/components/glyphs/` through `Icon` / `Icons`
   (`apps/web/components/icons.tsx`); contact sheet at `/dev/icons`.
-- Same grammar as Lucide so it sits next to Geist: 24 grid, 1.75 px stroke,
+- Same grammar as Lucide so it sits next to Geist: 24 grid, 1.5 px stroke,
   round caps and joins, no fills, colour `currentColor`. 20 px default, 24 px in
-  the app bar, 16 px in chips and inline links, 14 px in pills.
+  the app bar, 16 px in chips, status words and inline links.
 - What makes it ours: the **withheld gap** (closed outlines leave a ~2 px gap at
   the upper right), the **hood** (people are the Mark's pointed hood, never a
   circle on a bust), the **ballot slip** (poll actions use an `rx 3` slip), and
@@ -287,11 +294,13 @@ Rules:
   Send answer `send` · New poll `newPoll` · Open poll `openPoll` · See results
   `results` · Try again `retry` · Share link `share` · Turn off link `linkOff` ·
   Remove member `removeMember` · Leave group `leave` · Turn on alerts `alerts` ·
-  Settings `settings` · outside links `external`. Ghost text buttons stay text
-  only (the one exception is "Turn off this link", which carries `linkOff`).
+  Settings `settings` · outside links `external`. In the treasury: Deposit `deposit` ·
+  Propose a payment `proposePayment` · Review `review` · Seal my vote `seal` · Reveal
+  `reveal` · Pay `pay` · Vote to cancel `cancelVote` · New settings `settingsChange` ·
+  Connect `wallet`. Every button has an icon, because the spinner takes its place.
 - Never use a lock icon to mean "anonymous" — a lock implies encryption of
   content, which is a different promise. No crypto imagery (chains, coins,
-  blocks, wallets).
+  blocks). A wallet icon only in the treasury, for the real wallet app of the member.
 
 ## Motion
 
@@ -299,24 +308,62 @@ Calm and short. Nothing bounces.
 
 | Token | Duration | Easing | Use |
 |---|---|---|---|
-| `fast` | 120 ms | `ease-out` | Press states, toggles |
-| `base` | 200 ms | `cubic-bezier(0.2, 0, 0, 1)` | Sheets, option select, page transitions |
-| `slow` | 320 ms | same | Result bars filling, success state |
+| `press` | 80 ms | — | A control goes to 97% and dims. Rows and links only dim |
+| `fast` | 120 ms | `ease-out` | Hover, colour |
+| `exit` | 140 ms | `ease-exit` | Things that leave: dialogs, toasts, rows (menus 120, sheets 200) |
+| `appear` | 180 ms | `ease-appear` | Menus, dialogs, toasts, loaders, content that replaces a skeleton (fade only) |
+| `snap` | 300 ms | `ease-glide` | The release of a press |
+| `move` | 400 ms | `ease-move` | Bars that fill |
+| `glide` | 440 ms | `ease-glide` | Bottom sheets: a spring with no overshoot |
+
+- Things that a person can turn around (sheets, dialogs, menus, presses, pills, switches)
+  are transitions, so they turn around from where they are. A sheet or a menu that opens
+  again while it closes does not start from the beginning.
+- A segment mark and the switch knob move with two edges: front 150 ms, back 260 ms.
+- A bottom sheet has a grabber and follows the finger. A flick, or 40% of its height,
+  closes it. A flick leaves at the speed of the finger (80 to 320 ms). The finger can catch
+  a sheet that moves, and pull a closing sheet open again. While work runs it only gives a
+  little.
+- A spinner or a skeleton waits 300 ms and then stays for at least 450 ms. Quick work shows
+  none.
+- A menu that opens with a key has no motion. Screens do not slide in: only content that
+  comes after a skeleton fades in.
+- A change of theme changes all colours at once. Only the mark of the control moves.
 
 **The proving moment (L6)** is the one piece of signature motion:
 
-1. Tap an option → option row locks, other rows fade to 40%.
+1. Press "Send answer" → the selected row locks, other rows fade to 40%.
 2. A thin silver progress line runs along the bottom of the selected row while
-   the Web Worker proves (≈ 1 s; indeterminate if > 1.5 s). Label:
+   the Web Worker proves (≈ 1 s): one sweep that repeats, because the length is not known. Label:
    "Proving that you are a member…".
-3. On relay success: the Poll illustration fades in (320 ms, 8 px rise), label
-   becomes "Your answer is recorded anonymously", `--success` check.
+3. On relay success: the words above the button fade to "Your answer is recorded
+   anonymously" with a `--success` check, and the button becomes "See the results". The
+   answers do not move.
 4. If proving takes > 4 s (budget Androids at higher depths): add the line
    "This takes more time on some phones. Do not close this page." Never show a
    spinner with no words.
 
-`prefers-reduced-motion`: replace all movement with 120 ms opacity fades; the
-progress line becomes a static "Proving…" label.
+`prefers-reduced-motion`: all movement becomes a 120 ms fade and a pressed control
+only dims. A sheet that the finger closes fades from where it is. Loaders pulse in place, so
+work still looks like work. The words are the same.
+
+## Where Lihim changes the playbook
+
+| Playbook rule | In Lihim | Why |
+|---|---|---|
+| Status tag: flat, outlined, small bold text | A plain grey word. Only an exception gets a 16 px icon and a tone, and no outline | Quiet is the product. An outline around each state makes a list loud |
+| Big number 48 to 64, title 28 / 34 | The same, but a poll question is a `title`, not 48 | Questions are sentences, up to 140 characters |
+| One choice always selected | No vote or answer is selected at first | A preselected answer would push the member, and an answer cannot change |
+| Never bare radio buttons | Poll answers stay rows with a radio mark | Up to 8 long answers need a list. Big choices use `ChoiceCards` |
+| Loader: the mark, animated, with changing messages | A thin ring with fixed words | The mark is a hooded figure. Motion would make it a joke or a threat |
+| Caps labels, sparingly | None in the app | Sentence case reads calmer |
+| The user picks the step size | Fixed step of 1; the value can be typed | The counts are small |
+| Celebrations | A quiet check mark | The stakes are real |
+| Borders of 1.5 on controls | 1 px in a 3:1 grey, 2 px when selected | The contrast carries the edge |
+| Every chip and tab has an icon | Segments that are only values (1 day, 3 days, 25, 50) have none | The same clock on each one says nothing. Segments that are things (poll type, theme) have an icon |
+| The title of a screen is 28 / 34 | On a phone, the poll screens below a group have the title in the top bar, 20 / 26. The treasury screens have the 28 / 34 title | The large text of a poll screen is the question or the form, and the bar says where you are |
+| A dialog grows from the control that opened it | On desktop a dialog grows from its own centre. Menus grow from their button | The dialog stands in the middle of the page, far from the button |
+
 
 ## Components
 
@@ -324,21 +371,27 @@ Built on shadcn/ui primitives, restyled with the tokens above.
 
 | Component | Spec |
 |---|---|
-| **Button – primary** | `--primary-bg` fill, `--primary-fg` label, radius 12, height 48, full-width on mobile. One per screen. |
-| **Button – secondary** | Transparent, 1 px `--border-control`, `--text-1` label. |
+| **Button – primary** | `--primary-bg` fill, `--primary-fg` label, radius 8, height 56 (44 ≥ 1024), full-width on mobile, with an icon. One per screen. Busy: a spinner in the place of the icon, same width. |
+| **Button – secondary** | Transparent, 1 px `--border-control`, `--text-1` label, height 48 (56 beside a primary, 44 ≥ 1024). |
 | **Button – destructive** | Secondary style with `--danger` label; always behind a confirm sheet. |
-| **Option row** (single choice / yes-no) | `--surface`, 1 px `--border-control`, radius 12, min-height 56, label left, radio right. Selected: `--surface-raised`, 2 px `--accent` border. |
-| **Rating row** (1–5) | Five equal 56 px square buttons, numbers in `label` weight, end labels in `caption` ("Not good" / "Very good"). No stars — stars feel like product reviews. |
-| **Result bar** | Track `--ink-800`, fill `--accent` (`--ink-600` for non-leading options), height 8, radius full; count + % right-aligned, tabular. Leading option label in 600 weight; no trophy, no colour change. |
-| **Turnout meter** | "23 of 31 members answered" + thin bar. Never "8 haven't answered" (that framing implies we know who). |
-| **Verified badge** | Pill: `shield-check` + "Every vote verified", `--success` text on `--surface-raised`. Tap → L9. |
-| **Anonymity banner** | `eye-off` + one line of copy, `--surface-raised`, radius 12. Appears on L2, L6 and L5. |
+| **Option row** (single choice / yes-no) | `--surface`, 1 px `--border-control`, radius 8, min-height 56, label left, radio right. Selected: `--surface-raised`, 2 px `--accent` border. |
+| **Rating row** (1–5) | Five equal boxes, 56 px tall, numbers in medium weight, end labels in `caption` ("Not good" / "Very good"). No stars — stars feel like product reviews. |
+| **Result bar** | Track `--ink-800`, fill `--accent` (`--ink-600` for non-leading options), height 8, radius 4; count + % right-aligned, tabular. Leading option label in 600 weight; no trophy, no colour change. |
+| **Turnout meter** | "23 of 31 members answered" + the same bar. Never "8 haven't answered" (that framing implies we know who). |
+| **Verified line** | On L7 after the poll closes: `verified` in `--success` + "All answers are verified…" in `--text-2`, then the secondary button "Check the count" → L9. |
+| **Anonymity banner** | `eye-off` + one line of copy, `--surface-raised`, radius 8. Appears on L2, L6 and L5. |
 | **Small-group warning** | `triangle-alert` in `--warning` + "Small groups can still guess who voted what." Shown on L5 and L7 when the frozen member count is < 15. Blocking state on L5 below `min_members`. |
-| **Member count block** | Group illustration (64 px) + "31 members" in `display`. For members, no names or avatars anywhere. |
-| **Hash chip** | `mono` text, `--surface-raised`, radius 8, truncated middle-out, `copy` icon. |
-| **Status pill** | Draft (`--text-3`), Open (`--text-1` + dot), Closing soon (`--warning`), Closed (`--text-2`). |
+| **Member count** | `members` + "31 members" in the panel "About this group". For members, no names or avatars anywhere. |
+| **Hash chip** | `mono` text, `--surface-tint`, no shadow, radius 6, truncated middle-out, `copy` icon. |
+| **Status** | A word, not a pill. Opening…, Open, Closed: `--text-2`. Closes soon (`--warning`) and Did not open (`--danger`) have a 16 px icon. |
+| **Notice** | Card with a neutral border and a `--text-1` title. Only the icon has the tone. |
+| **Confirm** | Bottom sheet on phones, small dialog ≥ 768: title, short summary list, the action and Cancel. For money and permanent actions. |
+| **Undo** | For what can be taken back: it happens at once, and a toast offers Undo for 8 s. |
+| **Select** | Our own list, 48 px rows, a check at the current one. Never the system one. |
+| **Segments** | Two to four short options, one selected. The icon is before the word, and goes above it when there is no room. It never goes away. |
+| **Stepper** | − value +. The value has a dotted line under it and can be typed. |
 | **Empty state** | Hero illustration at 96 px, one-line heading, one-line body, one action. |
-| **Toast** | Bottom, `--surface-raised`, 4 s, max one at a time. |
+| **Toast** | `--surface-raised`, 4 s, max one at a time, above the pinned button (at the top while a sheet is open; it goes down when the sheet closes). A tap closes it. An error stays until it is closed. A toast with the keyboard focus stays. |
 
 Avatars: Lihim never shows faces or initials next to anything a member did.
 The admin's roster (L4) shows names in a plain list, no avatars.
@@ -351,15 +404,15 @@ padding and safe-area inset.
 
 | ID | Screen | Hero icon | Design notes |
 |---|---|---|---|
-| L1 | Create group | Group | Fields: name, description, min group size (stepper, default 8, min 5). Inline explanation under min size: why it exists. Primary: "Create group". |
+| L1 | Create group | none | Fields: name, description, min group size (stepper, default 8, min 5), invite link time and number of uses. Inline explanation under min size: why it exists. Primary: "Create group". |
 | L2 | Join | Group → Verified | Invite preview card: group name, member count, who created it. Primary: "Join with passkey". After: Verified illustration + "You're in. Your answers in this group are anonymous." + link to L8. |
-| L3 | Group home | Group (64 px) | Member count block, then "Open polls" (cards with status pill + closing time), then "Past results". Admin sees a second row of actions (Members, New poll). |
-| L4 | Members (admin) | Group | Plain list: name, joined date, overflow → Remove (confirm sheet). Header note: "Only you see this list. Members see the count only." |
-| L5 | Create poll | Poll | Type segmented control (Single choice / Yes–No / Rating 1–5), question, options (add/remove, max 8), closing time, "Hide results until closing" switch (on by default). Below `min_members`: whole form disabled under a warning card explaining why. |
-| L6 | Vote | Poll (success only) | Question in `display`. Option rows. Anonymity banner above options. Tap = answer (no separate submit; confirm sheet only for Yes/No polls tagged "important" — open question). Proving moment as above. Already answered → `--danger` card "You've already answered this poll" with no hint of what they chose. |
-| L7 | Results | Verified (badge) | Headline: leading option or average rating. Result bars. Turnout meter. Verified badge → L9. Small-group warning if applicable. While open and hidden: "Results show when the poll closes at 6:00 PM" + turnout only. |
-| L8 | Privacy explainer | Mark (96 px) | Three-row "who can see what" table with icons: Admin sees *who's a member*; Nobody sees *who answered what*; Anyone can *check the count*. Then the small-group warning, then "What Lihim cannot protect against" (screenshots, coercion) in plain English. |
-| L9 | Verify this poll (public) | Verified | Public, no login. Summary card (question, closed date, members at open, answers, recounted tally) then an expandable table: # · nullifier (hash chip) · answer. Footer: "Recounted from the public record, not from Lihim's server." Monospace-heavy is fine here; it's a receipt. |
+| L3 | Group home | none | "Open polls" (cards: question, closing time, turnout), polls that are not open yet (the status is a word below the question), "Past results" (5, then "Show more"), then the panel "About this group": members, invite, smallest size, leave. Admin primary: "New poll", or "Invite members" while the group is too small. |
+| L4 | Members (admin) | none | Plain list: name, joined date, overflow → Remove (confirm sheet). The "…" always shows, in a quiet grey that gets stronger with the row. Header note: "Only you see this list. Members see the count only." |
+| L5 | Create poll | none | Type segmented control (Single choice / Yes–No / Rating 1–5), question, options (add/remove, max 8), closing time, "Hide results until closing" switch (on by default). Below `min_members`: whole form disabled under a warning card explaining why. |
+| L6 | Vote | none | Question in `title`. Anonymity banner above the option rows. A tap selects; "Send answer" sends. On desktop the button is at the right end below the options. Proving moment as above. Already answered → neutral card "You answered this poll before." with no hint of what they chose. After a send that cannot count, the focus goes to that card. |
+| L7 | Results | none | Question in `title`, the same as on L6. Headline: leading option or average rating. Result bars. Turnout meter. Verified line → L9. Small-group warning if applicable. While open and hidden: "Results show when the poll closes at 6:00 PM" + turnout only. |
+| L8 | Privacy explainer | none | Back and title on one row, then the intro. Three-row "who can see what" table with icons: Admin sees *who's a member*; Nobody sees *who answered what*; Anyone can *check the count*. Then the small-group warning, then "What Lihim cannot protect against" (screenshots, coercion) in plain English. |
+| L9 | Verify this poll (public) | Verified (not found only) | Public, no login. The new count, then the summary (answers, members at open, closed date, fingerprint), then all answers: # · receipt (hash chip) · answer, 50 at a time with "Show more", in the scroll of the page. On a phone the table is closed at first. Footer, one line: "This page does not use the Lihim server. The public record is on Stellar." with the link, then the poll number. Monospace-heavy is fine here; it's a receipt. |
 
 ## Voice and copy
 
@@ -397,8 +450,7 @@ From the build spec's product rules, made concrete:
   used on (see Contrast).
 - Focus ring: 2 px `--accent` outline, 2 px offset, on every interactive
   element. Never removed.
-- Hero illustrations are decorative (`alt=""`); the Mark in the app bar on
-  L8 has `alt="Lihim"`.
+- Hero illustrations are decorative (`alt=""`).
 - Option rows are real radio groups (`role="radiogroup"`), rating is a radio
   group with numeric labels read as "3 out of 5".
 - Result bars expose the number as text; the bar is `aria-hidden`.
@@ -413,8 +465,8 @@ From the build spec's product rules, made concrete:
   `[data-theme="light"]`, mapped into Tailwind via `@theme`. Components only
   reference semantic tokens, never ramp values or hex.
 - Illustrations: export from the source file as transparent WebP at 2× and 3×
-  (160 px base); load with `next/image`, `priority` only on L2/L6 success
-  states. Keep originals (PNG/PSD) in `design/source/`, not `public/`.
+  (160 px base); load with `next/image`, `priority` only on the L2 success
+  state. Keep originals (PNG/PSD) in `design/source/`, not `public/`.
 - Grain: a 128 × 128 tiled PNG under 4 KB, applied as `body::before` with
   `pointer-events: none`.
 - No icon fonts and no icon library. UI icons are inline SVG components from

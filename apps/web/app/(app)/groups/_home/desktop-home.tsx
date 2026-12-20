@@ -1,14 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { Button, EmptyState, Notice, SkeletonList } from "@/components";
+import { Button, Notice, SkeletonList } from "@/components";
 import { copy } from "@/lib/copy";
 import { repo } from "@/lib/data";
 import { useQuery } from "@/lib/data/hooks";
 import { lastGroupId } from "@/lib/last-group";
 import { MEDIA, useMediaQuery } from "@/lib/media";
+import { NoGroups } from "./group-list";
 
 /**
  * /groups at ≥ lg (lihim-UIUX-SPEC.md §3): the sidebar replaces Home's list, so open the
@@ -31,6 +31,7 @@ export function DesktopHome() {
   if (!desktop) return null;
   return (
     <div className="hidden lg:flex lg:flex-col">
+      <h1 className="sr-only">{copy.home.title}</h1>
       {groups.status === "error" ? (
         <Notice
           tone="danger"
@@ -42,16 +43,7 @@ export function DesktopHome() {
           }
         />
       ) : list && list.length === 0 ? (
-        <EmptyState
-          illustration="group"
-          title={copy.home.emptyTitle}
-          body={copy.home.emptyBody}
-          action={
-            <Button icon="createGroup" asChild>
-              <Link href="/groups/new">{copy.group.create}</Link>
-            </Button>
-          }
-        />
+        <NoGroups />
       ) : (
         <SkeletonList count={3} />
       )}

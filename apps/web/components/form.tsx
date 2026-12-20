@@ -2,17 +2,17 @@
 
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import * as SwitchPrimitive from "@radix-ui/react-switch";
-import { useId, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from "react";
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from "react";
 import { copy } from "@/lib/copy";
 import { cn } from "@/lib/cn";
-import { formatCount } from "@/lib/format";
-import { Icon } from "./icons";
+import type { Glyph } from "./glyphs";
+import { Icon, type IconName } from "./icons";
 
-// Inputs are 16 px (text-body) everywhere: anything smaller makes iOS zoom on focus.
-const controlBase =
-  "w-full rounded-sm border border-border-control bg-surface px-3 text-body text-text-1 placeholder:text-text-3 " +
-  "transition-[border-color,box-shadow] duration-fast hover:border-text-3 " +
-  "aria-invalid:border-danger disabled:opacity-40";
+// Inputs are 16 px everywhere, also on desktop: anything smaller makes iOS zoom on focus.
+export const controlBase =
+  "w-full rounded-sm border border-border-control bg-surface px-3 text-[1rem] leading-[1.5rem] text-text-1 placeholder:text-text-3 " +
+  "transition-[border-color,box-shadow] duration-fast hover:border-text-3 aria-invalid:border-danger " +
+  "disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-tint disabled:text-text-3";
 
 interface FieldShellProps {
   id: string;
@@ -49,7 +49,7 @@ export function Field({ id, label, hint, error, counter, children, className }: 
   );
 }
 
-const describedBy = (id: string, hint?: ReactNode, error?: ReactNode) =>
+export const describedBy = (id: string, hint?: ReactNode, error?: ReactNode) =>
   error ? `${id}-error` : hint ? `${id}-hint` : undefined;
 
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
@@ -65,7 +65,7 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   ref?: Ref<HTMLInputElement>;
 }
 
-/** Single-line input, 48 px tall, radius 8, 16 px text. */
+/** Single-line input, 48 px tall (44 from lg), radius 6, 16 px text. */
 export function TextField({ label, hint, error, counter, end, id: idProp, className, ...rest }: TextFieldProps) {
   const auto = useId();
   const id = idProp ?? auto;
@@ -74,7 +74,7 @@ export function TextField({ label, hint, error, counter, end, id: idProp, classN
       id={id}
       aria-invalid={error ? true : undefined}
       aria-describedby={describedBy(id, hint, error)}
-      className={cn(controlBase, "h-12")}
+      className={cn(controlBase, "h-12 lg:h-11")}
       {...rest}
     />
   );
@@ -141,13 +141,13 @@ export function Switch({ checked, onCheckedChange, label, description, disabled,
     <label
       htmlFor={id}
       className={cn(
-        "flex min-h-14 items-center justify-between gap-4",
-        disabled ? "cursor-default opacity-40" : "cursor-pointer",
+        "group/switch flex min-h-14 items-center justify-between gap-4",
+        disabled ? "cursor-not-allowed" : "cursor-pointer",
         className,
       )}
     >
-      <span className="flex flex-col">
-        <span id={`${id}-label`} className="text-body text-text-1">
+      <span className="flex min-w-0 flex-col">
+        <span id={`${id}-label`} className={cn("text-body", disabled ? "text-text-3" : "text-text-1")}>
           {label}
         </span>
         {description && (
@@ -164,15 +164,16 @@ export function Switch({ checked, onCheckedChange, label, description, disabled,
         aria-labelledby={`${id}-label`}
         aria-describedby={description ? `${id}-desc` : undefined}
         className={cn(
-          "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors duration-fast",
+          "relative h-7 w-12 shrink-0 rounded-full border transition-[background-color,border-color,opacity] duration-appear",
+          !disabled && "group-active/switch:opacity-75 group-active/switch:duration-press",
           "border-border-control bg-surface data-[state=checked]:border-accent data-[state=checked]:bg-accent",
+          "disabled:cursor-not-allowed disabled:opacity-60",
         )}
       >
+        {/* Placed by its two edges, so it stretches a little on the way. */}
         <SwitchPrimitive.Thumb
-          className={cn(
-            "block size-5 translate-x-1 rounded-full bg-text-2 transition-transform duration-fast ease-out",
-            "data-[state=checked]:translate-x-[22px] data-[state=checked]:bg-bg",
-          )}
+          data-dir={checked ? "right" : "left"}
+          className={cn("two-edge absolute inset-y-[3px] rounded-full", checked ? "right-[3px] left-[23px] bg-bg" : "right-[23px] left-[3px] bg-text-2")}
         />
       </SwitchPrimitive.Root>
     </label>
@@ -182,7 +183,8 @@ export function Switch({ checked, onCheckedChange, label, description, disabled,
 export interface SegmentedControlProps<V extends string> {
   value: V;
   onValueChange: (value: V) => void;
-  options: { value: V; label: string }[];
+  /** Two to four options with short labels. For more, or for long ones, use ChoiceCards or Select. */
+  options: { value: V; label: string; icon?: IconName | Glyph }[];
   /** Accessible name for the group. */
   label: string;
   disabled?: boolean;
@@ -191,9 +193,14 @@ export interface SegmentedControlProps<V extends string> {
 
 /**
  * Choose-one control (Radix RadioGroup; arrows select — fine here, nothing is committed).
- * E.g. L5 poll type: Single choice / Yes–No / Rating 1–5.
+ * E.g. L5 poll type: Single choice / Yes–No / Rating 1–5. The mark slides to the new option. In a
+ * narrow place the icon goes above the word.
  */
 export function SegmentedControl<V extends string>({ value, onValueChange, options, label, disabled, className }: SegmentedControlProps<V>) {
+  const index = options.findIndex((o) => o.value === value);
+  const [last, setLast] = useState({ index, dir: "right" });
+  if (last.index !== index) setLast({ index, dir: index > last.index ? "right" : "left" });
+  const share = 100 / options.length;
   return (
     <RadioGroup.Root
       value={value}
@@ -201,20 +208,28 @@ export function SegmentedControl<V extends string>({ value, onValueChange, optio
       aria-label={label}
       disabled={disabled}
       orientation="horizontal"
-      className={cn("flex w-full gap-1 rounded-md border border-border bg-surface p-0.5", disabled && "opacity-40", className)}
+      className={cn("@container w-full rounded-md border border-border bg-surface p-0.5", disabled && "opacity-60", className)}
     >
-      {options.map((o) => (
-        <RadioGroup.Item
-          key={o.value}
-          value={o.value}
-          className={cn(
-            "min-h-12 flex-1 rounded-sm px-1 text-label whitespace-nowrap text-text-2 transition-colors duration-fast",
-            "hover:text-text-1 data-[state=checked]:bg-surface-raised data-[state=checked]:text-text-1 data-[state=checked]:shadow-[inset_0_0_0_1px_var(--accent)]",
-          )}
-        >
-          {o.label}
-        </RadioGroup.Item>
-      ))}
+      <div className="relative grid auto-cols-fr grid-flow-col">
+        {index >= 0 && (
+          <span
+            aria-hidden
+            data-dir={last.dir}
+            className="two-edge absolute inset-y-0 rounded-sm border-2 border-accent bg-accent/10"
+            style={{ left: `${index * share}%`, right: `${(options.length - 1 - index) * share}%` }}
+          />
+        )}
+        {options.map((o) => (
+          <RadioGroup.Item
+            key={o.value}
+            value={o.value}
+            className="relative flex min-h-12 min-w-0 items-center justify-center gap-x-1.5 gap-y-0.5 rounded-sm px-1 py-1 text-label text-text-2 pressable hover:text-text-1 disabled:cursor-not-allowed data-[state=checked]:text-text-1 @max-[21rem]:flex-col lg:min-h-11"
+          >
+            {o.icon && <Icon icon={o.icon} />}
+            <span className="max-w-full min-w-0 text-center wrap-break-word">{o.label}</span>
+          </RadioGroup.Item>
+        ))}
+      </div>
     </RadioGroup.Root>
   );
 }
@@ -228,70 +243,86 @@ export interface StepperProps {
   label: ReactNode;
   /** Shown under the control — L1 uses it for "why min size exists". */
   hint?: ReactNode;
+  error?: ReactNode;
   /** Unit after the number, e.g. "members". */
   unit?: string;
   disabled?: boolean;
+  /** Goes on the input. */
   id?: string;
   className?: string;
 }
 
 /**
- * Number stepper with 48 px − / + buttons. The value is a spinbutton (arrow keys,
- * Home/End) so screen readers announce it. L1 min group size: default 8, min 5.
+ * Number between − and + buttons. A tap on the number lets the member type it: each number in the
+ * range counts at once, and a number outside it goes to the nearest end when the field loses the
+ * focus. Arrow keys, Home and End work too.
  */
-export function Stepper({ value, onChange, min = 0, max = 999, step = 1, label, hint, unit, disabled, id: idProp, className }: StepperProps) {
+export function Stepper({ value, onChange, min = 0, max = 999, step = 1, label, hint, error, unit, disabled, id: idProp, className }: StepperProps) {
   const auto = useId();
   const id = idProp ?? auto;
-  const clamp = (n: number) => Math.min(max, Math.max(min, n));
+  // Only while the member types, so "" and "1" of "12" do not jump to the minimum.
+  const [draft, setDraft] = useState<string | null>(null);
   const set = (n: number) => {
-    const v = clamp(n);
+    setDraft(null);
+    const v = Math.min(max, Math.max(min, n));
     if (v !== value) onChange(v);
   };
+  const commit = () => {
+    if (draft !== null) set(draft === "" ? value : Number(draft));
+  };
+  const text = draft ?? String(value);
   const btn =
-    "inline-flex size-12 items-center justify-center rounded-md border border-border-control text-text-1 transition-colors duration-fast hover:bg-surface-raised disabled:opacity-40";
+    "inline-flex size-12 shrink-0 items-center justify-center rounded-sm border border-border-control text-text-1 pressable hover:bg-surface-tint disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-tint disabled:text-text-3 lg:size-11";
   return (
-    <div className={cn("flex flex-col gap-2", className)}>
-      <span id={`${id}-label`} className="text-label text-text-2">
-        {label}
-      </span>
+    <Field id={id} label={label} hint={hint} error={error} className={className}>
       <div className="flex items-center gap-3">
         <button type="button" className={btn} aria-label={copy.common.decrease} onClick={() => set(value - step)} disabled={disabled || value <= min}>
           <Icon icon="minus" />
         </button>
-        <div
-          id={id}
-          role="spinbutton"
-          tabIndex={disabled ? -1 : 0}
-          aria-labelledby={`${id}-label`}
-          aria-describedby={hint ? `${id}-hint` : undefined}
-          aria-valuenow={value}
-          aria-valuemin={min}
-          aria-valuemax={max}
-          aria-valuetext={unit ? `${value} ${unit}` : undefined}
-          aria-disabled={disabled || undefined}
-          onKeyDown={(e) => {
-            if (disabled) return;
-            const map: Record<string, number> = { ArrowUp: value + step, ArrowRight: value + step, ArrowDown: value - step, ArrowLeft: value - step, Home: min, End: max };
-            const next = map[e.key];
-            if (next !== undefined) {
-              e.preventDefault();
-              set(next);
-            }
-          }}
-          className="flex h-12 min-w-20 flex-1 items-center justify-center gap-1.5 rounded-md bg-surface text-heading text-text-1 tabular"
+        <label
+          htmlFor={id}
+          className="flex min-h-12 min-w-0 flex-1 cursor-text flex-wrap items-baseline justify-center gap-x-2 rounded-sm bg-surface px-2 py-2.5 lg:min-h-11 lg:py-2"
         >
-          {formatCount(value)}
+          <input
+            id={id}
+            role="spinbutton"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            autoComplete="off"
+            value={text}
+            disabled={disabled}
+            aria-valuenow={value}
+            aria-valuemin={min}
+            aria-valuemax={max}
+            aria-valuetext={unit ? `${value} ${unit}` : undefined}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy(id, hint, error)}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => {
+              const next = e.target.value.replace(/\D/g, "").slice(0, String(max).length);
+              setDraft(next);
+              const n = Number(next);
+              if (next !== "" && n >= min && n <= max && n !== value) onChange(n);
+            }}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              const map: Record<string, number> = { ArrowUp: value + step, ArrowDown: value - step, Home: min, End: max };
+              const next = map[e.key];
+              if (next !== undefined) {
+                e.preventDefault();
+                set(next);
+              } else if (e.key === "Enter") commit();
+            }}
+            // The dotted line says that the number can be typed.
+            className="border-b border-dotted border-text-3 bg-transparent text-center text-[1.25rem] leading-[1.75rem] font-semibold text-text-1 tabular disabled:border-transparent disabled:text-text-3"
+            style={{ width: `${Math.max(text.length, 2) + 0.5}ch` }}
+          />
           {unit && <span className="text-label text-text-2">{unit}</span>}
-        </div>
+        </label>
         <button type="button" className={btn} aria-label={copy.common.increase} onClick={() => set(value + step)} disabled={disabled || value >= max}>
           <Icon icon="plus" />
         </button>
       </div>
-      {hint && (
-        <p id={`${id}-hint`} className="text-caption text-text-3">
-          {hint}
-        </p>
-      )}
-    </div>
+    </Field>
   );
 }

@@ -1,14 +1,13 @@
 "use client";
 
-import { Button, CountBadge, EmptyState, Icon, ListRow, Notice, Section, SkeletonList } from "@/components";
+import Link from "next/link";
+import { AddCard, Button, EmptyState, ListRow, Notice, SkeletonList } from "@/components";
 import { copy } from "@/lib/copy";
 import { repo, type GroupSummary } from "@/lib/data";
 import { useQuery } from "@/lib/data/hooks";
+import { Meta } from "../../_shell/meta";
 
-/**
- * Home (compact/medium): the viewer's groups (switcher) or the empty state. The screen's
- * primary ("Create group") is Home's PinnedFooter, so the empty state carries no button here.
- */
+/** Home (compact/medium): the viewer's groups and "Create group" after the last one, or the empty state. */
 export function GroupList() {
   const groups = useQuery(() => repo.listMyGroups(), []);
 
@@ -26,51 +25,45 @@ export function GroupList() {
       />
     );
 
-  if (groups.data.length === 0)
-    return <EmptyState illustration="group" title={copy.home.emptyTitle} body={copy.home.emptyBody} />;
+  if (groups.data.length === 0) return <NoGroups />;
 
   return (
-    <Section title={copy.home.title} aria-label={copy.home.switcherLabel}>
-      <ul className="flex flex-col gap-card-gap">
-        {groups.data.map((g) => (
-          <li key={g.id}>
-            <GroupRow group={g} />
-          </li>
-        ))}
-      </ul>
-    </Section>
+    <ul aria-label={copy.home.title} className="flex animate-fade-in flex-col gap-card-gap">
+      {groups.data.map((g) => (
+        <li key={g.id}>
+          <ListRow href={`/g/${encodeURIComponent(g.id)}`} title={g.name} meta={<GroupMeta group={g} />} />
+        </li>
+      ))}
+      <li>
+        <AddCard icon="createGroup" href="/groups/new">
+          {copy.group.create}
+        </AddCard>
+      </li>
+    </ul>
   );
 }
 
-/**
- * Name; meta "31 members · 2 open polls" with the open-poll count as a small --text-1 badge so it
- * reads at a glance; the "Admin" role chip on the trailing side, before the chevron.
- */
-function GroupRow({ group: g }: { group: GroupSummary }) {
+/** "2 open polls · 31 members · Admin" */
+export function GroupMeta({ group: g }: { group: GroupSummary }) {
   return (
-    <ListRow
-      href={`/g/${encodeURIComponent(g.id)}`}
-      title={g.name}
-      meta={
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 tabular">
-          {copy.members.count(g.memberCount)}
-          {g.openPollsCount > 0 && (
-            <>
-              <span aria-hidden>·</span>
-              <CountBadge count={g.openPollsCount} label={copy.shell.openPollsBadge(g.openPollsCount)} words />
-            </>
-          )}
-        </span>
-      }
-      trailing={
-        <span className="flex shrink-0 items-center gap-2">
-          {g.role === "admin" && (
-            <span className="inline-flex h-6 items-center rounded-full border border-border px-2.5 text-caption font-medium text-text-2">
-              {copy.group.adminTag}
-            </span>
-          )}
-          <Icon icon="chevronRight" className="text-text-3" />
-        </span>
+    <Meta>
+      {g.openPollsCount > 0 && <span className="font-medium text-text-1">{copy.group.openPollsCount(g.openPollsCount)}</span>}
+      {copy.members.count(g.memberCount)}
+      {g.role === "admin" && copy.group.adminTag}
+    </Meta>
+  );
+}
+
+export function NoGroups() {
+  return (
+    <EmptyState
+      illustration="group"
+      title={copy.home.emptyTitle}
+      body={copy.home.emptyBody}
+      action={
+        <Button icon="createGroup" asChild>
+          <Link href="/groups/new">{copy.group.create}</Link>
+        </Button>
       }
     />
   );

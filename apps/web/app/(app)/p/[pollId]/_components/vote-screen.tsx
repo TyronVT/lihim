@@ -4,21 +4,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
-  AnonymityBanner,
   AppBar,
   Button,
-  FooterLinks,
+  Icon,
   Notice,
   OptionGroup,
-  PinnedFooter,
   RatingRow,
   Screen,
   ShellHeader,
-  StatusPill,
-  VoteStatus,
+  SHOW_IN_SHELL_LG,
+  HIDE_IN_SHELL_LG,
   useCurrentGroup,
   type AnswerPhase,
-  type VoteStatusPhase,
 } from "@/components";
 import { hasAnswered } from "@/lib/answered";
 import { cn } from "@/lib/cn";
@@ -26,9 +23,11 @@ import { copy } from "@/lib/copy";
 import { repo, type Group, type Poll } from "@/lib/data";
 import { useQuery } from "@/lib/data/hooks";
 import { env } from "@/lib/env";
-import { formatClosing } from "@/lib/format";
 import { pollDisplayStatus } from "@/lib/poll";
 import { castVote, prefetchVoteInputs } from "@/lib/vote";
+import { ClosingTime } from "../../../_shell/meta";
+import { ActionNote, PageActions } from "../../../_shell/page-actions";
+import { PrivacyBanner } from "../../../_shell/privacy-banner";
 import { PollLoadError, PollLoading, PollNotFound } from "./states";
 
 /**
@@ -44,13 +43,18 @@ type Stage =
   | { kind: "already" }
   /** X2: not in the member set frozen at open. Retrying can't help, so there's no primary. */
   | { kind: "late" }
-  /** Nothing recorded. The selection is kept and "Send answer" is the retry. */
+  /** The selection is kept and the button sends it again. Only "no_reply" can be recorded. */
   | { kind: "failed"; reason: FailureReason };
 
-type FailureReason = "not_sent" | "invalid" | "prove_failed";
+type FailureReason = "not_sent" | "no_reply" | "busy" | "invalid" | "prove_failed";
 
-/** Inline "Send answer" under the options: only at ≥ lg inside a shell, where the PinnedFooter hides. */
-const INLINE_PRIMARY = "hidden lg:[[data-shell]_&]:flex";
+const FAILURE: Record<FailureReason, string> = {
+  not_sent: copy.vote.notSent,
+  no_reply: copy.vote.noReply,
+  busy: copy.vote.busy,
+  invalid: copy.vote.invalid,
+  prove_failed: copy.vote.proveFailedBody,
+};
 
 interface VoteData {
   poll: Poll;
@@ -77,7 +81,7 @@ function devSimulateMs(): number | undefined {
 
 export function VoteScreen({ pollId }: { pollId: string }) {
   const query = useQuery(() => loadVote(pollId), [pollId]);
-  if (query.status === "loading") return <PollLoading width="form" />;
+  if (query.status === "loading") return <PollLoading title={copy.poll.title} width="form" />;
   if (query.status === "error") return <PollLoadError onRetry={query.reload} />;
   if (!query.data) return <PollNotFound />;
   // Keyed by poll so navigating between polls never carries a stage over.
@@ -91,7 +95,15 @@ function VoteBody({ data, onReload }: { data: VoteData; onReload: () => void }) 
   const [stage, setStage] = useState<Stage>(data.answeredBefore ? { kind: "already" } : { kind: "idle" });
   const [selected, setSelected] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // A send got no reply, so a later "already answered" can be about that send.
+  const unclear = useRef(false);
+  const message = useRef<HTMLDivElement>(null);
   useCurrentGroup(poll.groupId);
+
+  // After a send, the message takes the place of the button that had the focus.
+  useEffect(() => {
+    if (abortRef.current && (stage.kind === "already" || stage.kind === "late")) message.current?.focus();
+  }, [stage.kind]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -133,8 +145,9 @@ function VoteBody({ data, onReload }: { data: VoteData; onReload: () => void }) 
           setStage({ kind: "recorded" });
           break;
         case "already_answered":
+          // No check on an option: the first send can have had a different one.
           setSelected(null);
-          setStage({ kind: "already" });
+          setStage({ kind: unclear.current ? "recorded" : "already" });
           break;
         case "prove_failed":
           if (result.notMember) {
@@ -145,8 +158,15 @@ function VoteBody({ data, onReload }: { data: VoteData; onReload: () => void }) 
           }
           break;
         case "invalid":
+          setStage({ kind: "failed", reason: "invalid" });
+          break;
         case "not_sent":
-          setStage({ kind: "failed", reason: result.status });
+          if (result.cause === "network" || result.cause === "timeout") {
+            unclear.current = true;
+            setStage({ kind: "failed", reason: "no_reply" });
+          } else {
+            setStage({ kind: "failed", reason: result.cause === "busy" ? "busy" : "not_sent" });
+          }
           break;
         case "cancelled":
           // Passkey prompt dismissed: back to picking, selection kept, nothing to report.
@@ -172,11 +192,10 @@ function VoteBody({ data, onReload }: { data: VoteData; onReload: () => void }) 
   // Map the stage onto the presentational pieces.
   const value = stage.kind === "already" || stage.kind === "late" ? null : selected;
   const answerPhase: AnswerPhase = busy ? "proving" : stage.kind === "recorded" || stage.kind === "already" ? "done" : "idle";
-  const statusPhase: VoteStatusPhase = busy || stage.kind === "recorded" ? stage.kind : "idle";
-  const slow = busy && stage.slow;
 
   const answered = stage.kind === "recorded" || stage.kind === "already";
   const locked = !canAnswer || answered || stage.kind === "late";
+  const failure = stage.kind === "failed" ? stage.reason : null;
 
   // THE primary: "Send answer" while picking/sending, "See results" once answered. None for
   // "joined late" or a poll that isn't open yet.
@@ -187,74 +206,85 @@ function VoteBody({ data, onReload }: { data: VoteData; onReload: () => void }) 
         <Link href={resultsHref}>{copy.vote.seeResults}</Link>
       </Button>
     );
+  } else if (failure === "invalid") {
+    // Usually a stale member list (the poll's frozen root): reading the poll again is the fix.
+    primary = (
+      <Button
+        icon="retry"
+        onClick={() => {
+          setStage({ kind: "idle" });
+          onReload();
+        }}
+      >
+        {copy.vote.refresh}
+      </Button>
+    );
   } else if (canAnswer && stage.kind !== "late") {
     primary = (
-      <Button icon="send"
+      <Button
+        icon={failure ? "retry" : "send"}
         onClick={() => void send()}
         disabled={selected === null}
         loading={busy}
         loadingLabel={copy.vote.sending}
       >
-        {copy.vote.send}
+        {failure ? copy.vote.sendAgain : copy.vote.send}
       </Button>
     );
   }
 
-  const status = (
-    <div className="flex flex-wrap items-center gap-2">
-      <StatusPill status={display} />
-      {display !== "draft" && <span className="text-caption text-text-2">{formatClosing(poll.closesAt)}</span>}
-    </div>
-  );
+  const closing = display !== "draft" && <ClosingTime poll={poll} />;
 
   return (
     <>
-      <AppBar title={group?.name} backHref={backHref} settings />
+      <AppBar title={group?.name} backHref={backHref} backLabel={group?.name ?? copy.vote.backToGroup} settings />
       <Screen
         width="form"
         withFooter={!!primary}
+        className="animate-fade-in"
         header={
           <ShellHeader
             back={{ href: backHref, label: group?.name ?? copy.vote.backToGroup }}
-            // The question is the whole page: display type, as in the compact column.
             title={poll.title}
-            titleClassName="text-display"
-            context={status}
+            context={closing}
           />
         }
       >
         {/* Compact/medium heading block; at ≥ lg in a shell the ShellHeader carries it. */}
-        <header className="flex flex-col gap-3 lg:[[data-shell]_&]:hidden">
-          {status}
-          <h2 id={questionId} className="text-display text-text-1">
+        <header className={cn("flex flex-col gap-2", HIDE_IN_SHELL_LG)}>
+          <h2 id={questionId} className="text-title wrap-anywhere text-text-1">
             {poll.title}
           </h2>
+          {closing && <p className="text-label text-text-2">{closing}</p>}
         </header>
 
-        <div className="flex flex-col gap-4">
-          <AnonymityBanner>{copy.anonymity.bannerVote}</AnonymityBanner>
+        {(stage.kind === "already" || stage.kind === "late") && (
+          <div ref={message} tabIndex={-1} className="outline-none">
+            {stage.kind === "already" ? (
+              <Notice icon="success" title={copy.vote.alreadyAnswered}>
+                {copy.vote.alreadyAnsweredBody}
+              </Notice>
+            ) : (
+              <Notice
+                tone="warning"
+                title={copy.vote.notMember}
+                action={
+                  <Button asChild variant="secondary" icon="arrowLeft">
+                    <Link href={backHref}>{copy.vote.backToGroup}</Link>
+                  </Button>
+                }
+              />
+            )}
+          </div>
+        )}
+        {(display === "draft" || (isOpen && !canAnswer)) && (
+          <Notice icon="closing" title={copy.vote.notOpenYet}>
+            {copy.vote.notOpenYetBody}
+          </Notice>
+        )}
 
-          {stage.kind === "already" && (
-            <Notice tone="danger" title={copy.vote.alreadyAnswered}>
-              {copy.vote.alreadyAnsweredBody}
-            </Notice>
-          )}
-          {stage.kind === "late" && (
-            <Notice title={copy.vote.notMember}>
-              <Link
-                href={backHref}
-                className="inline-flex min-h-12 items-center text-label text-text-1 underline underline-offset-4"
-              >
-                {copy.vote.backToGroup}
-              </Link>
-            </Notice>
-          )}
-          {(display === "draft" || (isOpen && !canAnswer)) && (
-            <Notice icon="closing" title={copy.vote.notOpenYet}>
-              {copy.vote.notOpenYetBody}
-            </Notice>
-          )}
-          {picking && <p className="text-label text-text-2">{copy.vote.pickThenSend}</p>}
+        <div className="flex flex-col gap-4">
+          <PrivacyBanner>{copy.anonymity.bannerVote}</PrivacyBanner>
 
           {poll.kind === "rating" ? (
             <RatingRow value={value} onSelect={pick} phase={answerPhase} labelledBy={questionId} disabled={locked} />
@@ -268,35 +298,49 @@ function VoteBody({ data, onReload }: { data: VoteData; onReload: () => void }) 
               disabled={locked}
             />
           )}
-
-          <VoteStatus phase={statusPhase} slow={slow} />
-
-          {stage.kind === "failed" && (
-            <FailureNotice
-              reason={stage.reason}
-              onReload={() => {
-                setStage({ kind: "idle" });
-                onReload();
-              }}
-            />
-          )}
-
-          {/* Expanded: send sits under the options so the eye goes question → options → send. */}
-          {primary && (
-            <div className={cn(INLINE_PRIMARY, "flex-col items-start gap-3 [&>*]:w-auto")}>
-              {primary}
-              {picking && (
-                <p className="text-caption text-text-3">{copy.vote.keyboardHint(choices.length)}</p>
-              )}
-            </div>
-          )}
         </div>
 
-        <FooterLinks />
+        {primary && (
+          <PageActions>
+            {stage.kind !== "already" && <SendStatus stage={stage} />}
+            {primary}
+            {picking && <p className={cn("text-caption text-text-3", SHOW_IN_SHELL_LG)}>{copy.vote.keyboardHint(choices.length)}</p>}
+          </PageActions>
+        )}
       </Screen>
-
-      {primary && <PinnedFooter>{primary}</PinnedFooter>}
     </>
+  );
+}
+
+/**
+ * The words above the button: what the send does, then what happens, then the result. They share
+ * one place, so the answers never move while the answer goes out.
+ */
+function SendStatus({ stage }: { stage: Stage }) {
+  const busy = stage.kind === "proving" || stage.kind === "sending";
+  return (
+    <div className="grid w-full lg:w-auto lg:justify-items-end *:col-start-1 *:row-start-1">
+      <p className={cn("text-label text-text-2", stage.kind !== "idle" && "invisible")}>{copy.vote.pickThenSend}</p>
+      <div aria-live="polite" aria-atomic="true">
+        {busy && (
+          <div className="flex animate-fade-in flex-col gap-1">
+            {/* Same words through relaying (S4): users don't need the two-step split. */}
+            <p className="text-label text-text-1">{copy.vote.proving}</p>
+            {stage.slow && <p className="text-caption text-text-2">{copy.vote.slow}</p>}
+          </div>
+        )}
+        {stage.kind === "recorded" && (
+          <div className="animate-fade-in">
+            <ActionNote icon={<Icon icon="success" className="shrink-0 text-success" />}>{copy.vote.recorded}</ActionNote>
+          </div>
+        )}
+      </div>
+      {stage.kind === "failed" && (
+        <ActionNote alert icon={<Icon icon="alert" className="shrink-0 text-danger" />}>
+          {FAILURE[stage.reason]}
+        </ActionNote>
+      )}
+    </div>
   );
 }
 
@@ -339,27 +383,4 @@ function isTypingTarget(target: EventTarget | null): boolean {
   if (target.isContentEditable) return true;
   if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
   return target instanceof HTMLInputElement && !NON_TEXT_INPUTS.has(target.type);
-}
-
-/** Nothing was recorded. The selection stays; "Send answer" is the retry (no second button). */
-function FailureNotice({ reason, onReload }: { reason: FailureReason; onReload: () => void }) {
-  if (reason === "invalid") {
-    // Usually a stale member list (the poll's frozen root) — refetching the poll is the fix.
-    return (
-      <Notice
-        tone="danger"
-        title={copy.vote.invalid}
-        action={
-          <Button icon="retry" variant="secondary" onClick={onReload}>
-            {copy.common.retry}
-          </Button>
-        }
-      />
-    );
-  }
-  return (
-    <Notice tone="warning" title={reason === "not_sent" ? copy.vote.notSent : copy.errors.generic}>
-      {reason === "prove_failed" ? copy.vote.proveFailedBody : undefined}
-    </Notice>
-  );
 }

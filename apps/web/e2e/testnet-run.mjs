@@ -86,6 +86,8 @@ class Person {
   button = (name) => this.page.getByRole("button", { name, exact: true });
   see = (text, timeout) => this.page.getByText(text, { exact: true }).first().waitFor({ timeout });
   goto = (path) => this.page.goto(BASE + path);
+  /** The button of the last question before a transaction. */
+  confirm = (name) => this.page.getByRole("dialog").getByRole("button", { name, exact: true }).click();
 
   async connect() {
     await this.page.getByRole("region", { name: t.area.barLabel }).getByRole("button", { name: t.wallet.connect }).click();
@@ -147,7 +149,9 @@ try {
       ["expiry", t.settings.rows.expiry, "1", "h"],
     ]) {
       await page.locator(`#settings-${key}`).fill(count);
-      await page.getByLabel(t.settings.unitOf(label)).selectOption(unit);
+      await page.getByRole("combobox", { name: t.settings.unitOf(label) }).click();
+      const list = page.getByRole("listbox", { name: t.settings.unitOf(label) }); // the last one can still be closing
+      await list.getByRole("option", { name: t.settings.units[unit], exact: true }).click();
     }
     await alice.button(t.create.review).click();
     await alice.sends("creates the treasury", async () => {
@@ -204,7 +208,8 @@ try {
     await dave.goto(`${home}/deposit`);
     await page.locator("#deposit-amount").fill("20");
     await dave.sends("deposits 20 XLM", async () => {
-      await dave.button(t.deposit.title).click();
+      await dave.button(t.deposit.review).click();
+      await dave.confirm(t.deposit.confirm("20 XLM"));
       await dave.see(t.deposit.done);
     });
     await onChain("the balance is 20 XLM", async () => (await balance()) === xlm("20"));
@@ -242,8 +247,8 @@ try {
     const { page } = carol;
     await carol.goto(`${home}/propose-settings`);
     await page.locator("#settings-spend_cap").fill("50");
+    await page.locator("#settings-memo").fill("A higher cap");
     await carol.button(t.proposeSettings.review).click();
-    await page.getByLabel(t.proposeSettings.memo).fill("A higher cap");
     return submitProposal(carol, t.proposeSettings.submit, "proposes a cap of 50 XLM", "A higher cap");
   };
   const [[rent, tooMuch], unplanned, higherCap] = await Promise.all([
@@ -338,7 +343,7 @@ try {
     await person.goto(`${home}/${unplanned}`);
     await person.button(t.proposal.actionLabels.cancel).click({ timeout: STEP });
     await person.sends(`votes to cancel proposal ${unplanned}`, async () => {
-      await person.page.getByRole("dialog").getByRole("button", { name: t.proposal.actionLabels.cancel }).click();
+      await person.confirm(t.proposal.actionLabels.cancel);
       await person.see(result);
     });
   };
@@ -376,6 +381,7 @@ try {
       await open(dave, rent, t.proposal.actionLabels.execute);
       await dave.sends(`pays proposal ${rent}`, async () => {
         await dave.button(t.proposal.actionLabels.execute).click();
+        await dave.confirm(t.execute.payment.confirm("5 XLM"));
         await dave.see(t.execute.newBalance);
         await dave.see("15 XLM");
       });
@@ -386,15 +392,19 @@ try {
     open(alice, tooMuch, t.proposal.actionLabels.execute),
     open(bob, higherCap, t.proposal.actionLabels.executeChange),
   ]);
-  await alice.sendsNothing("a payment over the cap is refused, and nothing is sent", async () => {
+  await alice.sendsNothing("a payment over the whole cap has its reason and no way to send it", async () => {
     await alice.see(t.execute.overWholeCap.title);
-    await alice.button(t.proposal.actionLabels.execute).click();
-    await alice.see(t.errors.contract[318]);
-    await alice.see(t.tx.failedTitle);
+    const pay = alice.button(t.proposal.actionLabels.execute);
+    check((await pay.getAttribute("aria-disabled")) === "true", "“Pay now” is off");
+    await pay.click({ force: true });
+    check((await alice.page.getByRole("dialog").count()) === 0, "a click on it does not ask to pay");
   });
+  const overCap = await refusal(async () => as(alice).execute({ proposal_id: tooMuch }));
+  check(overCap === 318, "contract: a payment over the cap is refused (OverCap)");
   await onChain(`proposal ${tooMuch} is not paid`, async () => (await proposal(tooMuch)).phase === "Executable" && (await balance()) === xlm("15"));
   await bob.sends(`applies the settings of proposal ${higherCap}`, async () => {
     await bob.button(t.proposal.actionLabels.executeChange).click();
+    await bob.confirm(t.proposal.actionLabels.executeChange);
     await bob.see(t.execute.newSettings);
   });
   await onChain("the cap is 50 XLM", async () => resultOf(await treasury.config()).spend_cap === xlm("50"));

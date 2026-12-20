@@ -2,36 +2,38 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
-  AnonymityBanner,
   AppBar,
   Button,
   ConfirmSheet,
   DataTable,
   HIDE_IN_SHELL_LG,
   Icon,
-  MemberCountBlock,
   OverflowMenu,
   PinnedFooter,
-  REVEAL_ON_ROW_HOVER,
   SHOW_IN_SHELL_LG,
   Screen,
-  Section,
   ShellHeader,
   SkeletonList,
   StatusRow,
   TextField,
   notify,
   type DataTableColumn,
+  type SortState,
 } from "@/components";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { repo, type Group, type Member } from "@/lib/data";
 import { useQuery } from "@/lib/data/hooks";
 import { formatDate } from "@/lib/format";
+import { Meta } from "../../../../_shell/meta";
 import { InviteSheet } from "../../_components/invite-sheet";
-import { AdminOnly, GroupError, GroupLoading, GroupNotFound } from "../../_components/states";
+import { AdminOnly, GroupError, GroupNotFound } from "../../_components/states";
 
 const LOCALE = "en-PH";
+/** Rows at first, and for each "Show more". */
+const PAGE = 50;
+/** As long as a row needs to go (duration-exit). */
+const EXIT_MS = 140;
 
 /** L4 — admin-only roster: names + joined dates, no avatars. Rows on compact, a sortable table at ≥ lg. */
 export function MembersScreen({ groupId }: { groupId: string }) {
@@ -40,6 +42,13 @@ export function MembersScreen({ groupId }: { groupId: string }) {
   const admin = loaded?.role === "admin" ? loaded : null;
   const backHref = `/g/${encodeURIComponent(groupId)}`;
 
+  const note = admin && (
+    <Meta>
+      {copy.members.count(admin.memberCount)}
+      {copy.members.rosterNote}
+    </Meta>
+  );
+
   // THE primary: in the PinnedFooter on compact/medium, in the ShellHeader at ≥ lg.
   const primary = admin && (
     <InviteSheet
@@ -47,7 +56,7 @@ export function MembersScreen({ groupId }: { groupId: string }) {
       groupName={admin.name}
       trigger={
         <Button icon="invite">
-          {copy.roster.inviteCta}
+          {copy.group.invite}
         </Button>
       }
     />
@@ -62,13 +71,13 @@ export function MembersScreen({ groupId }: { groupId: string }) {
           <ShellHeader
             back={{ href: backHref, label: loaded?.name ?? copy.common.back }}
             title={copy.roster.title}
-            context={admin ? `${copy.members.count(admin.memberCount)} · ${copy.members.rosterNote}` : undefined}
+            context={note}
             actions={primary}
           />
         }
       >
         {group.status === "loading" ? (
-          <GroupLoading />
+          <SkeletonList count={5} />
         ) : group.status === "error" ? (
           <GroupError error={group.error} groupId={groupId} onRetry={group.reload} />
         ) : !group.data ? (
@@ -76,7 +85,10 @@ export function MembersScreen({ groupId }: { groupId: string }) {
         ) : group.data.role !== "admin" ? (
           <AdminOnly groupId={groupId} />
         ) : (
-          <Roster group={group.data} onChanged={group.reload} />
+          <>
+            <div className={cn("text-label text-text-2", HIDE_IN_SHELL_LG)}>{note}</div>
+            <Roster group={group.data} onChanged={group.reload} />
+          </>
         )}
       </Screen>
       {primary && <PinnedFooter>{primary}</PinnedFooter>}
@@ -91,6 +103,7 @@ function Roster({ group, onChanged }: { group: Group; onChanged: () => void }) {
   // Target outlives `confirmOpen` so the sheet title doesn't blank out during its close animation.
   const [target, setTarget] = useState<Member | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [removeFailed, setRemoveFailed] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const removedId = useId();
 
@@ -125,8 +138,7 @@ function Roster({ group, onChanged }: { group: Group; onChanged: () => void }) {
     };
   }, [members.status, members.data, filter]);
 
-  const activeTotal = members.status === "success" ? members.data.filter((m) => m.status === "active").length : 0;
-  const removedTotal = members.status === "success" ? members.data.length - activeTotal : 0;
+  const removedTotal = members.status === "success" ? members.data.filter((m) => m.status === "removed").length : 0;
 
   const askRemove = (m: Member) => {
     setTarget(m);
@@ -145,7 +157,7 @@ function Roster({ group, onChanged }: { group: Group; onChanged: () => void }) {
       // (the on-chain group root still contains their leaf).
       await repo.removeMember(group.id, removing.id);
     } catch (e) {
-      notify.error(copy.roster.removeFailed);
+      setRemoveFailed(true);
       throw e; // keeps the confirm sheet open
     }
     notify.success(copy.members.removed(removing.displayName));
@@ -155,85 +167,85 @@ function Roster({ group, onChanged }: { group: Group; onChanged: () => void }) {
 
   return (
     <>
-      {/* ≥ lg the ShellHeader's context line carries the count and the note. */}
-      <section className={cn("flex flex-col gap-3", HIDE_IN_SHELL_LG)}>
-        <MemberCountBlock count={group.memberCount} caption={group.name} />
-        <AnonymityBanner>{copy.members.rosterNote}</AnonymityBanner>
-      </section>
-
       <AddingMembers groupId={group.id} onAdded={onAdded} />
 
-      <Section title={copy.roster.listLabel}>
-        {members.status === "loading" ? (
-          <SkeletonList count={5} />
-        ) : members.status === "error" ? (
-          <GroupError error={members.error} groupId={group.id} onRetry={members.reload} />
-        ) : (
-          <>
-            <TextField
-              ref={searchRef}
-              label={copy.roster.filterLabel}
-              placeholder={copy.roster.filterPlaceholder}
-              type="search"
-              autoComplete="off"
-              aria-keyshortcuts="/"
-              counter={<span className="hidden lg:inline">{copy.roster.activeCount(activeTotal)}</span>}
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              className="lg:[&_input]:pr-12"
-              end={
-                <kbd className="hidden h-6 min-w-6 items-center justify-center rounded-sm border border-border px-1.5 font-mono text-caption text-text-3 lg:inline-flex">
-                  {copy.roster.searchKey}
-                </kbd>
-              }
-            />
-
-            {active.length === 0 ? (
-              <p role="status" className="py-3 text-body text-text-2">
-                {copy.roster.noMatch}
-              </p>
-            ) : (
-              <MemberList members={active} label={copy.roster.listLabel} onRemove={askRemove} />
-            )}
-          </>
-        )}
-      </Section>
+      {members.status === "loading" ? (
+        <SkeletonList count={5} />
+      ) : members.status === "error" ? (
+        <GroupError error={members.error} groupId={group.id} onRetry={members.reload} />
+      ) : (
+        <div className="flex animate-fade-in flex-col gap-4">
+          <TextField
+            ref={searchRef}
+            label={copy.roster.filterLabel}
+            placeholder={copy.roster.filterPlaceholder}
+            type="search"
+            autoComplete="off"
+            aria-keyshortcuts="/"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            className="lg:[&_input]:pr-12"
+            end={
+              <kbd className="hidden h-6 min-w-6 items-center justify-center rounded-xs border border-border px-1.5 font-mono text-caption text-text-3 lg:inline-flex">
+                {copy.roster.searchKey}
+              </kbd>
+            }
+          />
+          <p role="status" className={active.length === 0 ? "py-3 text-body text-text-2" : "sr-only"}>
+            {active.length === 0 ? copy.roster.noMatch : filter.trim() && copy.members.count(active.length)}
+          </p>
+          {active.length > 0 && <MemberList members={active} label={copy.roster.listLabel} onRemove={askRemove} />}
+        </div>
+      )}
 
       {removedTotal > 0 && (
-        <section className="flex flex-col gap-card-gap">
+        <section className="flex flex-col gap-2">
           <h2>
             <button
               type="button"
               aria-expanded={showRemoved}
               aria-controls={removedId}
               onClick={() => setShowRemoved((v) => !v)}
-              className="-ml-2 inline-flex min-h-12 items-center gap-1.5 rounded-md px-2 text-heading text-text-1 transition-colors duration-fast hover:bg-surface"
+              className="-mx-2 flex min-h-12 w-[calc(100%+16px)] items-center justify-between gap-3 rounded-md px-2 text-left text-heading text-text-1 pressable-row hover:bg-surface"
             >
-              <Icon
-                icon="chevronRight"
-                className={cn("shrink-0 text-text-2 transition-transform duration-fast", showRemoved && "rotate-90")}
-              />
               {copy.roster.removedSection(removedTotal)}
+              <Icon
+                icon="chevronDown"
+                className={cn("shrink-0 text-text-2 transition-transform duration-appear ease-appear", showRemoved && "rotate-180")}
+              />
             </button>
           </h2>
-          <div id={removedId} hidden={!showRemoved}>
-            {removed.length === 0 ? (
-              <p className="py-3 text-body text-text-2">{copy.roster.noMatch}</p>
-            ) : (
-              <MemberList members={removed} label={copy.roster.removedListLabel} />
+          <div
+            id={removedId}
+            inert={!showRemoved}
+            className={cn(
+              "grid transition-[grid-template-rows,opacity]",
+              showRemoved ? "grid-rows-[1fr] duration-appear ease-appear" : "grid-rows-[0fr] opacity-0 duration-exit ease-exit",
             )}
+          >
+            <div className="min-h-0 overflow-hidden">
+              {removed.length === 0 ? (
+                <p className="py-3 text-body text-text-2">{copy.roster.noMatch}</p>
+              ) : (
+                <MemberList members={removed} label={copy.roster.removedListLabel} />
+              )}
+            </div>
           </div>
         </section>
       )}
 
       <ConfirmSheet
         open={confirmOpen}
-        onOpenChange={setConfirmOpen}
+        onOpenChange={(next) => {
+          setConfirmOpen(next);
+          setRemoveFailed(false);
+        }}
         title={target ? copy.members.removeTitle(target.displayName) : copy.members.remove}
         body={copy.members.removeBody}
+        error={removeFailed && copy.roster.removeFailed}
         confirmLabel={copy.members.removeConfirm}
         confirmIcon="removeMember"
-        busyLabel={copy.common.loading}
+        busyLabel={copy.members.removing}
         destructive
         onConfirm={remove}
       />
@@ -247,7 +259,7 @@ function Roster({ group, onChanged }: { group: Group; onChanged: () => void }) {
  * failure stays on screen with "Try again" (new members can't answer new polls until it works).
  */
 function AddingMembers({ groupId, onAdded }: { groupId: string; onAdded: () => void }) {
-  const [state, setState] = useState<{ kind: "idle" } | { kind: "running" | "failed"; count: number }>({ kind: "idle" });
+  const [state, setState] = useState<{ kind: "idle" } | { kind: "running" | "leaving" | "failed"; count: number }>({ kind: "idle" });
   const onAddedRef = useRef(onAdded);
   useEffect(() => {
     onAddedRef.current = onAdded;
@@ -258,7 +270,8 @@ function AddingMembers({ groupId, onAdded }: { groupId: string; onAdded: () => v
       setState({ kind: "running", count });
       try {
         const added = await repo.addPendingMembers(groupId);
-        setState({ kind: "idle" });
+        setState({ kind: "leaving", count });
+        setTimeout(() => setState((s) => (s.kind === "leaving" ? { kind: "idle" } : s)), EXIT_MS);
         if (added > 0) {
           notify.success(copy.addingMembers.done(added));
           onAddedRef.current();
@@ -293,10 +306,21 @@ function AddingMembers({ groupId, onAdded }: { groupId: string; onAdded: () => v
     };
   }, [groupId, run]);
 
-  if (state.kind === "running")
+  if (state.kind === "running" || state.kind === "leaving") {
+    const leaving = state.kind === "leaving";
     return (
-      <StatusRow state="running" title={copy.addingMembers.running(state.count)} body={copy.addingMembers.runningBody} />
+      <div
+        className={cn(
+          "grid grid-rows-[1fr] transition-[grid-template-rows,margin,opacity] duration-exit ease-exit",
+          leaving && "-mb-section grid-rows-[0fr] opacity-0",
+        )}
+      >
+        <div className={cn("min-h-0", leaving && "overflow-hidden")}>
+          <StatusRow state="running" title={copy.addingMembers.running(state.count)} body={copy.addingMembers.runningBody} />
+        </div>
+      </div>
     );
+  }
   if (state.kind === "failed")
     return (
       <StatusRow
@@ -313,8 +337,13 @@ function AddingMembers({ groupId, onAdded }: { groupId: string; onAdded: () => v
   return null;
 }
 
-/** Rows below lg, a table at ≥ lg in the shell (spec §3 "Lists") (sort by name or joined date). `onRemove` omitted = removed members. */
+/**
+ * Rows below lg, a table at ≥ lg in the shell (spec §3 "Lists"). `onRemove` omitted = removed
+ * members. The table sorts by name or joined date, and it sorts all members, not only the rows that show.
+ */
 function MemberList({ members, label, onRemove }: { members: Member[]; label: string; onRemove?: (m: Member) => void }) {
+  const [limit, setLimit] = useState(PAGE);
+  const [sort, setSort] = useState<SortState | null>(null);
   const removed = !onRemove;
   const menu = (m: Member, className?: string) =>
     onRemove &&
@@ -325,13 +354,17 @@ function MemberList({ members, label, onRemove }: { members: Member[]; label: st
         className={className}
       />
     );
-  const role = (m: Member) => (removed ? copy.roster.removedOn : m.isAdmin ? copy.roster.adminTag : copy.roster.roleMember);
 
   const columns: DataTableColumn<Member>[] = [
     {
       key: "name",
       header: copy.roster.colName,
-      cell: (m) => <span className="break-words">{m.displayName}</span>,
+      cell: (m) => (
+        <>
+          <span className="wrap-anywhere">{m.displayName}</span>
+          {m.isAdmin && <span className="ml-2 text-label text-text-2">{copy.roster.adminTag}</span>}
+        </>
+      ),
       sortValue: (m) => m.displayName.toLocaleLowerCase(LOCALE),
     },
     {
@@ -339,13 +372,7 @@ function MemberList({ members, label, onRemove }: { members: Member[]; label: st
       header: copy.roster.colJoined,
       cell: (m) => <span className="text-text-2 tabular">{formatDate(m.joinedAt)}</span>,
       sortValue: (m) => m.joinedAt,
-      width: "28%",
-    },
-    {
-      key: "role",
-      header: copy.roster.colRole,
-      cell: (m) => <span className="text-text-2">{role(m)}</span>,
-      width: "18%",
+      width: "32%",
     },
   ];
   if (!removed)
@@ -355,31 +382,45 @@ function MemberList({ members, label, onRemove }: { members: Member[]; label: st
       headerHidden: true,
       align: "end",
       width: "5rem",
-      cell: (m) => menu(m, REVEAL_ON_ROW_HOVER),
+      cell: (m) => menu(m, "text-text-3 group-hover/row:text-text-1"),
     });
 
+  const sorted = useMemo(() => {
+    if (!sort) return members;
+    const by = (m: Member) => (sort.key === "name" ? m.displayName.toLocaleLowerCase(LOCALE) : m.joinedAt);
+    const dir = sort.direction === "ascending" ? 1 : -1;
+    return members.slice().sort((a, b) => by(a).localeCompare(by(b), LOCALE) * dir);
+  }, [members, sort]);
+  const rows = sorted.slice(0, limit);
+  const more = Math.min(PAGE, members.length - rows.length);
+
   return (
-    <>
+    <div className="flex flex-col gap-3">
       <ul
         aria-label={label}
         className={cn("divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface shadow-raised", HIDE_IN_SHELL_LG)}
       >
-        {members.map((m) => (
+        {rows.map((m) => (
           <li key={m.id} className="flex min-h-14 items-center gap-3 py-2 pr-1 pl-4">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className={cn("truncate text-body", removed ? "text-text-2" : "text-text-1")}>{m.displayName}</span>
-              <span className="text-caption text-text-2">
+              <span className={cn("text-body wrap-anywhere", removed ? "text-text-2" : "text-text-1")}>{m.displayName}</span>
+              <Meta className="text-caption text-text-2">
                 {copy.members.joined(formatDate(m.joinedAt))}
-                {removed ? ` · ${copy.roster.removedOn}` : m.isAdmin && ` · ${copy.roster.adminTag}`}
-              </span>
+                {m.isAdmin && copy.roster.adminTag}
+              </Meta>
             </div>
             {menu(m)}
           </li>
         ))}
       </ul>
       <div className={SHOW_IN_SHELL_LG}>
-        <DataTable columns={columns} rows={members} rowKey={(m) => m.id} caption={label} />
+        <DataTable columns={columns} rows={rows} rowKey={(m) => m.id} caption={label} sort={sort} onSortChange={setSort} />
       </div>
-    </>
+      {more > 0 && (
+        <Button variant="secondary" icon="chevronDown" onClick={() => setLimit((n) => n + PAGE)}>
+          {copy.roster.showMore(more)}
+        </Button>
+      )}
+    </div>
   );
 }

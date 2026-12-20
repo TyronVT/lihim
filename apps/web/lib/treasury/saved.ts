@@ -69,6 +69,13 @@ export function removeTreasury(id: string): void {
   write(savedTreasuries().filter((item) => item.id !== id));
 }
 
+/** Takes a removal back: the same treasury, at the place in the list that it had. */
+export function restoreTreasury(saved: SavedTreasury, index: number): void {
+  const list = savedTreasuries().filter(({ id }) => id !== saved.id);
+  list.splice(index, 0, saved);
+  write(list);
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   window.addEventListener("storage", listener); // changes from other tabs

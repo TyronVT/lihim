@@ -1,7 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { Button, Sheet } from "@/components";
+import { ConfirmSheet, SummaryList } from "@/components";
 import { copy } from "@/lib/copy";
 import type { PollKind } from "@/lib/data";
 
@@ -18,73 +17,59 @@ export interface PollReview {
   hideLiveTally: boolean;
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1 border-b border-border py-3 first:pt-0 last:border-b-0 last:pb-0">
-      <dt className="text-caption text-text-3">{label}</dt>
-      <dd className="text-body text-text-1">{children}</dd>
-    </div>
-  );
-}
-
 /**
- * R7 "Check before opening" (compact, medium and expanded below 1280; at ≥ 1280 the live
- * preview does this job). A poll can't be edited once it's open, so the admin sees exactly
- * what members will get before it's sent. "Edit" just closes the sheet.
+ * R7 "Check before opening", at every width: nobody can change or close a poll after it opens, so
+ * the admin sees exactly what members will get before it's sent. "Change" just closes the sheet.
  */
 export function ReviewSheet({
   open,
   onOpenChange,
   review,
-  busy,
+  error,
   onConfirm,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   review: PollReview;
-  busy: boolean;
-  onConfirm: () => void;
+  error: string | false;
+  /** Throws when the poll did not open: the sheet stays and shows `error`. */
+  onConfirm: () => Promise<void>;
 }) {
   return (
-    <Sheet
+    <ConfirmSheet
       open={open}
-      onOpenChange={(next) => !busy && onOpenChange(next)}
+      onOpenChange={onOpenChange}
       title={t.reviewTitle}
-      description={t.reviewBody}
-      footer={
-        <>
-          <Button icon="openPoll" onClick={onConfirm} loading={busy} loadingLabel={t.opening}>
-            {t.openCta}
-          </Button>
-          <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={busy}>
-            {t.reviewEdit}
-          </Button>
-        </>
-      }
+      body={t.reviewBody}
+      error={error}
+      confirmLabel={t.openCta}
+      confirmIcon="openPoll"
+      busyLabel={t.opening}
+      cancelLabel={t.reviewEdit}
+      cancelIcon="edit"
+      onConfirm={onConfirm}
     >
-      <dl className="flex flex-col">
-        <Row label={t.question}>
-          <span className="break-words">{review.title}</span>
-        </Row>
-        <Row label={t.options}>
-          {review.kind === "single" ? (
-            <ol className="flex list-decimal flex-col gap-1 pl-5">
-              {review.optionLabels.map((label, i) => (
-                <li key={i} className="break-words">
-                  {label}
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <span className="text-text-2">{review.kind === "yesno" ? t.yesNoPreview : t.ratingPreview}</span>
-          )}
-        </Row>
-        <Row label={t.reviewCloses}>{review.closesAt}</Row>
-        <Row label={t.reviewWhoLabel}>
-          <span className="tabular">{t.reviewWho(review.memberCount)}</span>
-        </Row>
-        <Row label={t.reviewResults}>{review.hideLiveTally ? t.reviewHidden : t.reviewLive}</Row>
-      </dl>
-    </Sheet>
+      <div className="flex flex-col gap-2">
+        <p className="text-heading wrap-anywhere text-text-1">{review.title}</p>
+        {review.kind === "single" ? (
+          <ol aria-label={t.options} className="flex list-decimal flex-col gap-1 pl-5 text-body text-text-1 marker:text-text-3">
+            {review.optionLabels.map((label, i) => (
+              <li key={i} className="wrap-anywhere">
+                {label}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="text-body text-text-2">{review.kind === "yesno" ? t.yesNoPreview : t.ratingPreview}</p>
+        )}
+      </div>
+      <SummaryList
+        items={[
+          { label: t.reviewCloses, value: review.closesAt },
+          { label: t.reviewResults, value: review.hideLiveTally ? t.reviewHidden : t.reviewLive },
+        ]}
+      />
+      <p className="text-label text-text-2 tabular">{t.frozenNote(review.memberCount)}</p>
+    </ConfirmSheet>
   );
 }

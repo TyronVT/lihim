@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type ComponentType } from "react";
-import { Card, Section } from "@/components";
+import { Panel } from "@/components";
+import { cn } from "@/lib/cn";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { actionsFor, whyNoAction, type AccountVotes, type ProposalAction } from "@/lib/treasury/proposals";
 import { useWallet } from "@/lib/treasury/wallet";
@@ -38,27 +39,26 @@ export function ActionArea({ isMember, stepEnded, ...panel }: ActionAreaProps) {
   const sealed = signer !== null && isMember && !stepEnded && proposal.phase === "Voting" && votes.vote !== undefined;
   const shown: ProposalAction[] = sealed ? ["vote"] : used && !actions.includes(used) ? [used, ...actions] : actions;
 
+  if (FINAL.includes(proposal.phase) && shown.length === 0) return null; // the last step says what happened
+
+  // With only one thing to do, the panel has its name.
+  const only = shown.length === 1 ? actions[0] : undefined;
   return (
-    <Section title={copy.action}>
+    <Panel title={only === "vote" || only === "reveal" ? copy.actionLabels[only] : copy.action}>
       {shown.map((action) => {
-        const Panel = PANELS[action];
+        const Action = PANELS[action];
         return (
-          <div key={action} onClickCapture={() => setUsed(action)}>
-            <Panel {...panel} />
+          <div key={action} onClickCapture={() => setUsed(action)} className="border-border not-first:mt-5 not-first:border-t not-first:pt-5 empty:hidden">
+            <Action {...panel} />
           </div>
         );
       })}
-      {actions.length === 0 && !sealed && <NoAction phase={proposal.phase} isMember={isMember} votes={votes} stepEnded={stepEnded} />}
-    </Section>
+      {shown.length === 0 && <NoAction phase={proposal.phase} isMember={isMember} votes={votes} stepEnded={stepEnded} />}
+    </Panel>
   );
 }
 
-const FINAL = {
-  Executed: copy.noAction.final,
-  Rejected: copy.noAction.rejected,
-  Cancelled: copy.noAction.cancelled,
-  Expired: copy.noAction.expired,
-} as const;
+const FINAL: readonly ProposalState["phase"][] = ["Executed", "Rejected", "Cancelled", "Expired"];
 
 const NO_WALLET = {
   loading: copy.noAction.walletLoading,
@@ -80,15 +80,15 @@ function NoAction({
 }) {
   const { status } = useWallet();
   let reason: string;
-  if (phase in FINAL) reason = FINAL[phase as keyof typeof FINAL];
-  else if (stepEnded) reason = copy.stepEnded;
+  if (stepEnded) reason = copy.stepEnded;
   else if (status !== "connected") reason = NO_WALLET[status];
   else reason = copy.noAction[whyNoAction(phase, { isMember, votes })];
 
   return (
-    <Card className="flex flex-col gap-3">
-      <p className="text-body text-text-2">{reason}</p>
+    <div className="flex flex-col gap-3">
+      {/* The reason can have three more lines when the wallet is found or not. Their place is kept. */}
+      <p className={cn("text-body text-text-2", status === "loading" && "min-h-[5lh] lg:min-h-[4lh]")}>{reason}</p>
       {reason === copy.noAction.walletDisconnected && <WalletButton />}
-    </Card>
+    </div>
   );
 }

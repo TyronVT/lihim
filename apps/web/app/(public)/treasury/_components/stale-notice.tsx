@@ -14,7 +14,7 @@ export function StaleNotice() {
       tone="warning"
       title={treasuryCopy.proposal.staleTitle}
       action={
-        <Button variant="secondary" icon="retry" onClick={reload} loading={reading} loadingLabel={copy.common.loading}>
+        <Button variant="secondary" icon="retry" className="md:w-auto md:self-start" onClick={reload} loading={reading} loadingLabel={copy.common.loading}>
           {treasuryCopy.home.refresh}
         </Button>
       }

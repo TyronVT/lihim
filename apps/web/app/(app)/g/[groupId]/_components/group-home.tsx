@@ -12,9 +12,10 @@ import {
   HIDE_IN_SHELL_LG,
   Icon,
   ListRow,
-  MemberCountBlock,
   Notice,
   OverflowMenu,
+  Panel,
+  PinnedFooter,
   Screen,
   Section,
   ShellHeader,
@@ -23,65 +24,51 @@ import {
   StatusRow,
   notify,
   useShell,
-  type OverflowMenuItem,
 } from "@/components";
 import { hasAnswered } from "@/lib/answered";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { PollClosingPassedError, repo, type Group, type Poll } from "@/lib/data";
 import { useQuery } from "@/lib/data/hooks";
-import { formatClosing } from "@/lib/format";
 import { forgetLastGroup } from "@/lib/last-group";
-import { pollDisplayStatus, type PollDisplayStatus } from "@/lib/poll";
+import { pollDisplayStatus } from "@/lib/poll";
+import { APP_HOME } from "@/lib/routes";
+import { StaleLine, useLiveQuery } from "../../../_shell/live-query";
+import { ClosingTime, Meta } from "../../../_shell/meta";
 import { GroupSwitcher } from "./group-switcher";
 import { InviteSheet } from "./invite-sheet";
-import { GroupError, GroupLoading, GroupNotFound } from "./states";
-import { APP_HOME } from "@/lib/routes";
+import { GroupError, GroupNotFound } from "./states";
 
 /** Re-read the poll list this often while a poll is still opening (P6; the tx usually lands in seconds). */
 const OPENING_POLL_MS = 5_000;
-
-// Desktop-only parts of the overview (the ShellHeader and sidebar cover the rest there).
-const SHOW_FLEX_IN_SHELL_LG = "hidden lg:[[data-shell]_&]:flex";
-const SHOW_FLEX_IN_SHELL_XL = "hidden xl:[[data-shell]_&]:flex";
+/** Past results at first and for each "Show more", so the group below the list stays near. */
+const PAST_PAGE = 5;
 
 const groupHref = (id: string) => `/g/${encodeURIComponent(id)}`;
 
 /**
- * L3 — group home, the hub. No back button: screens below it come back here.
- * Compact: switcher title, overview block, admin tiles, polls. Expanded: ShellHeader with
- * "Invite link" + the "New poll" primary (admin), overview as a strip above the polls, and as
- * the right rail at ≥ xl.
+ * L3 — group home, the hub: open polls, polls that are not open yet, past results, then the group
+ * itself. Compact: switcher title and the primary in the PinnedFooter. Expanded: ShellHeader with
+ * the actions, and the group in the right column.
  */
 export function GroupHome({ groupId }: { groupId: string }) {
   const group = useQuery(() => repo.getGroup(groupId), [groupId]);
-  const [leaveOpen, setLeaveOpen] = useState(false);
   const data = group.status === "success" ? group.data : null;
-  const canLeave = data !== null && data.role !== "admin";
-
-  const title = data ? <GroupSwitcher groupId={groupId} groupName={data.name} /> : copy.hub.title;
-  const leaveItem: OverflowMenuItem = {
-    label: copy.leaveGroup.menuItem,
-    icon: "leave",
-    onSelect: () => setLeaveOpen(true),
-    destructive: true,
-  };
 
   return (
     <>
       <AppBar
-        title={title}
+        title={data ? <GroupSwitcher groupId={groupId} groupName={data.name} /> : copy.hub.title}
         backHref={APP_HOME}
         backLabel={copy.home.title}
-        right={canLeave && <OverflowMenu label={copy.hub.groupOptions} items={[leaveItem]} />}
         settings
       />
       {data ? (
-        <HubScreen group={data} leaveItem={leaveItem} onLeave={() => setLeaveOpen(true)} />
+        <HubScreen group={data} />
       ) : (
-        <Screen header={<ShellHeader title={copy.hub.title} />}>
+        <Screen width={group.status === "loading" ? "full" : "page"} header={<ShellHeader title={copy.hub.title} />}>
           {group.status === "loading" ? (
-            <GroupLoading />
+            <SkeletonList count={3} />
           ) : group.status === "error" ? (
             <GroupError error={group.error} groupId={groupId} onRetry={group.reload} />
           ) : (
@@ -90,18 +77,19 @@ export function GroupHome({ groupId }: { groupId: string }) {
           )}
         </Screen>
       )}
-      {data && canLeave && <LeaveGroupSheet group={data} open={leaveOpen} onOpenChange={setLeaveOpen} />}
     </>
   );
 }
 
-function HubScreen({ group, leaveItem, onLeave }: { group: Group; leaveItem: OverflowMenuItem; onLeave: () => void }) {
+function HubScreen({ group }: { group: Group }) {
   const isAdmin = group.role === "admin";
-  const polls = useQuery(() => repo.listPolls(group.id), [group.id]);
+  // No poll can open yet, so the thing to do is to invite members.
+  const tooSmall = group.memberCount < group.minMembers;
+  const polls = useLiveQuery(group.id, () => repo.listPolls(group.id));
 
   // P6: a new poll comes back as a pending draft and opens when its transaction lands.
   const opening =
-    polls.status === "success" && polls.data.some((p) => p.status === "draft" && p.openState === "pending");
+    polls.status === "success" && polls.data.data.some((p) => p.status === "draft" && p.openState === "pending");
   const reloadPolls = polls.reload;
   const { refreshGroups } = useShell();
   useEffect(() => {
@@ -114,189 +102,182 @@ function HubScreen({ group, leaveItem, onLeave }: { group: Group; leaveItem: Ove
     };
   }, [opening, reloadPolls, refreshGroups]);
 
-  const context = `${copy.members.count(group.memberCount)} · ${
-    isAdmin ? copy.group.adminContext : copy.hub.memberCaption(group.createdByName)
-  }`;
-
-  const header = (
-    <ShellHeader
-      title={group.name}
-      context={context}
-      actions={
-        isAdmin ? (
-          <>
-            <InviteSheet
-              groupId={group.id}
-              groupName={group.name}
-              trigger={
-                <Button variant="secondary" icon="invite">
-                  {copy.group.invite}
-                </Button>
-              }
-            />
-            <Button asChild icon="newPoll">
-              <Link href={`${groupHref(group.id)}/polls/new`}>{copy.group.newPoll}</Link>
-            </Button>
-          </>
-        ) : (
-          // Members get no primary. Leave group sits in the rail at ≥ xl, here between lg and xl.
-          <OverflowMenu label={copy.hub.groupOptions} items={[leaveItem]} className="xl:hidden" />
-        )
+  const invite = (variant: "primary" | "secondary") => (
+    <InviteSheet
+      groupId={group.id}
+      groupName={group.name}
+      trigger={
+        <Button variant={variant} icon="invite">
+          {copy.group.invite}
+        </Button>
       }
     />
   );
+  const newPoll = (
+    <Button asChild icon="newPoll">
+      <Link href={`${groupHref(group.id)}/polls/new`}>{copy.group.newPoll}</Link>
+    </Button>
+  );
 
   return (
-    <Screen
-      header={header}
-      rail={<Overview group={group} onLeave={onLeave} />}
-      railPlacement="before"
-      railLabel={copy.hub.overviewLabel}
-    >
-      {polls.status === "loading" ? (
-        <SkeletonList count={3} />
-      ) : polls.status === "error" ? (
-        <Notice
-          tone="danger"
-          title={copy.errors.generic}
-          action={
-            <Button icon="retry" variant="secondary" onClick={polls.reload}>
-              {copy.common.retry}
-            </Button>
-          }
-        />
-      ) : (
-        <PollSections group={group} polls={polls.data} onChanged={polls.reload} />
-      )}
-
-      <FooterLinks />
-    </Screen>
+    <>
+      <Screen
+        width="full"
+        withFooter={isAdmin}
+        header={
+          <ShellHeader
+            title={group.name}
+            context={isAdmin ? copy.group.adminContext : copy.hub.memberCaption(group.createdByName)}
+            actions={
+              isAdmin &&
+              (tooSmall ? (
+                invite("primary")
+              ) : (
+                <>
+                  {invite("secondary")}
+                  {newPoll}
+                </>
+              ))
+            }
+          />
+        }
+        rail={
+          <>
+            <GroupPanel group={group} tooSmall={tooSmall} />
+            <FooterLinks />
+          </>
+        }
+        railLabel={copy.hub.overviewLabel}
+      >
+        {polls.status === "loading" ? (
+          <SkeletonList count={3} />
+        ) : polls.status === "error" ? (
+          <Notice
+            tone="danger"
+            title={copy.errors.generic}
+            action={
+              <Button icon="retry" variant="secondary" onClick={polls.reload}>
+                {copy.common.retry}
+              </Button>
+            }
+          />
+        ) : (
+          <div className="flex animate-fade-in flex-col gap-section">
+            {polls.data.stale && <StaleLine query={polls.data} onRetry={polls.reload} />}
+            <PollSections group={group} tooSmall={tooSmall} polls={polls.data.data} onChanged={polls.reload} />
+          </div>
+        )}
+      </Screen>
+      {isAdmin && <PinnedFooter>{tooSmall ? invite("primary") : newPoll}</PinnedFooter>}
+    </>
   );
 }
 
-/**
- * Member count, description and (admin) the action tiles. Compact: the block above the polls,
- * as before. ≥ lg: a strip above the polls with "Manage members"; ≥ xl: the right rail, which
- * adds "Who can see what" and, for members, "Leave group" (P3).
- */
-function Overview({ group, onLeave }: { group: Group; onLeave: () => void }) {
+const panelRow = "flex min-h-14 w-full items-center gap-3 border-t border-border px-card py-2 text-left text-body text-text-1 first:border-t-0";
+const panelLink = `${panelRow} pressable-row hover:bg-surface-raised`;
+
+/** What the group is and what to do with it: members, invite link, smallest size, leave (P3). */
+function GroupPanel({ group, tooSmall }: { group: Group; tooSmall: boolean }) {
+  const [leaveOpen, setLeaveOpen] = useState(false);
   const isAdmin = group.role === "admin";
   return (
-    <>
-      <section aria-label={copy.members.count(group.memberCount)} className="flex flex-col gap-3">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between xl:flex-col xl:items-stretch">
-          <MemberCountBlock
-            count={group.memberCount}
-            caption={isAdmin ? copy.hub.adminCaption : copy.hub.memberCaption(group.createdByName)}
-          />
-          {isAdmin && (
-            <Button asChild variant="secondary" icon="members" block={false} className={cn(SHOW_FLEX_IN_SHELL_LG, "xl:w-full")}>
-              <Link href={`${groupHref(group.id)}/members`}>{copy.group.manageMembers}</Link>
-            </Button>
-          )}
-        </div>
-        {group.description && (
-          <div className="flex flex-col gap-1">
-            <h2 className="hidden text-overline font-medium text-text-3 uppercase lg:[[data-shell]_&]:block">
-              {copy.group.about}
-            </h2>
-            <p className="text-body text-text-2">{group.description}</p>
+    <Panel title={copy.hub.overviewLabel} flush>
+      {group.description && <p className="p-card text-body wrap-anywhere text-text-2">{group.description}</p>}
+      <div className={cn(group.description && "border-t border-border")}>
+        {isAdmin ? (
+          <Link href={`${groupHref(group.id)}/members`} className={panelLink}>
+            <Icon icon="members" className="shrink-0 text-text-2" />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="font-medium tabular">{copy.members.count(group.memberCount)}</span>
+              <span className="text-caption text-text-2">{copy.hub.adminCaption}</span>
+            </span>
+            <Icon icon="chevronRight" className="shrink-0 text-text-3" />
+          </Link>
+        ) : (
+          <div className={panelRow}>
+            <Icon icon="members" className="shrink-0 text-text-2" />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="font-medium tabular">{copy.members.count(group.memberCount)}</span>
+              {/* At ≥ lg the page header says it. */}
+              <span className={cn("text-caption wrap-anywhere text-text-2", HIDE_IN_SHELL_LG)}>{copy.hub.memberCaption(group.createdByName)}</span>
+            </span>
           </div>
         )}
-        <p className="hidden text-caption text-text-3 lg:[[data-shell]_&]:block">{copy.group.minSize(group.minMembers)}</p>
-      </section>
-
-      {isAdmin && <AdminActions group={group} />}
-
-      <div className={cn(SHOW_FLEX_IN_SHELL_XL, "flex-col border-t border-border pt-2")}>
-        <Link
-          href="/privacy"
-          className="flex min-h-12 items-center gap-3 rounded-md px-1 text-label text-text-2 transition-colors duration-fast hover:text-text-1"
-        >
-          <Icon icon="anonymous" className="shrink-0" />
-          {copy.shell.privacy}
-        </Link>
-        {group.role !== "admin" && (
-          <button
-            type="button"
-            onClick={onLeave}
-            className="flex min-h-12 items-center gap-3 rounded-md px-1 text-left text-label text-danger transition-colors duration-fast hover:bg-surface"
-          >
+        {isAdmin && !tooSmall && (
+          <InviteSheet
+            groupId={group.id}
+            groupName={group.name}
+            trigger={
+              // At ≥ lg the button is in the page header.
+              <button type="button" className={cn(panelLink, HIDE_IN_SHELL_LG)}>
+                <Icon icon="invite" className="shrink-0 text-text-2" />
+                <span className="flex-1 font-medium">{copy.group.invite}</span>
+                <Icon icon="chevronRight" className="shrink-0 text-text-3" />
+              </button>
+            }
+          />
+        )}
+        {!(isAdmin && tooSmall) && (
+          <div className={panelRow}>
+            <Icon icon="poll" className="shrink-0 text-text-2" />
+            <span className="min-w-0 flex-1 text-label text-text-2 tabular">{copy.hub.minSize(group.minMembers)}</span>
+          </div>
+        )}
+        {!isAdmin && (
+          <button type="button" onClick={() => setLeaveOpen(true)} className={cn(panelLink, "text-danger")}>
             <Icon icon="leave" className="shrink-0" />
             {copy.leaveGroup.menuItem}
           </button>
         )}
       </div>
-    </>
+      {!isAdmin && <LeaveGroupSheet group={group} open={leaveOpen} onOpenChange={setLeaveOpen} />}
+    </Panel>
   );
 }
 
-/** The admin's second row: Members, New poll, Invite link (equal tiles so all three fit at 360 px). Compact/medium only. */
-function AdminActions({ group }: { group: Group }) {
-  const base = groupHref(group.id);
-  const tile = "min-h-16 flex-col gap-1 px-2 text-center";
-  return (
-    <nav aria-label={copy.hub.adminActions} className={HIDE_IN_SHELL_LG}>
-      <ul className="grid grid-cols-3 gap-2">
-        <li>
-          <Button asChild variant="secondary" icon="members" className={tile}>
-            <Link href={`${base}/members`}>{copy.group.members}</Link>
-          </Button>
-        </li>
-        <li>
-          <Button asChild variant="secondary" icon="newPoll" className={tile}>
-            <Link href={`${base}/polls/new`}>{copy.group.newPoll}</Link>
-          </Button>
-        </li>
-        <li>
-          <InviteSheet
-            groupId={group.id}
-            groupName={group.name}
-            trigger={
-              <Button variant="secondary" icon="invite" className={tile}>
-                {copy.group.invite}
-              </Button>
-            }
-          />
-        </li>
-      </ul>
-    </nav>
-  );
-}
-
-function PollSections({ group, polls, onChanged }: { group: Group; polls: Poll[]; onChanged: () => void }) {
+function PollSections({
+  group,
+  tooSmall,
+  polls,
+  onChanged,
+}: {
+  group: Group;
+  tooSmall: boolean;
+  polls: Poll[];
+  onChanged: () => void;
+}) {
+  const [pastLimit, setPastLimit] = useState(PAST_PAGE);
   const isAdmin = group.role === "admin";
   // Status is derived with Date.now(); safe here because poll data only arrives client-side.
-  const withStatus = polls.map((p) => ({ poll: p, status: pollDisplayStatus(p) }));
+  const withStatus = polls.map((poll) => ({ poll, status: pollDisplayStatus(poll) }));
   const open = withStatus
     .filter((x) => x.status === "open" || x.status === "closing-soon")
-    .sort((a, b) => a.poll.closesAt.localeCompare(b.poll.closesAt));
+    .map((x) => x.poll)
+    .sort((a, b) => a.closesAt.localeCompare(b.closesAt));
   const past = withStatus
     .filter((x) => x.status === "closed")
-    .sort((a, b) => b.poll.closesAt.localeCompare(a.poll.closesAt));
+    .map((x) => x.poll)
+    .sort((a, b) => b.closesAt.localeCompare(a.closesAt));
   const drafts = isAdmin ? polls.filter((p) => p.status === "draft") : [];
 
   return (
     <>
       <Section title={copy.group.openPolls}>
         {open.length === 0 ? (
+          // The button is the primary of the screen, so the card has none.
           <EmptyState
-            title={copy.group.noPollsTitle}
-            body={isAdmin ? copy.group.noPollsAdminBody : copy.group.noPollsBody}
-            action={
-              isAdmin && (
-                <Button icon="newPoll" asChild variant="secondary">
-                  <Link href={`${groupHref(group.id)}/polls/new`}>{copy.hub.newPollCta}</Link>
-                </Button>
-              )
+            title={past.length > 0 ? copy.hub.noOpenTitle : copy.group.noPollsTitle}
+            body={
+              tooSmall && isAdmin
+                ? copy.smallGroup.blockedBody(group.minMembers, group.memberCount)
+                : isAdmin
+                  ? copy.group.noPollsAdminBody
+                  : copy.group.noPollsBody
             }
           />
         ) : (
           // Already answered on this device → straight to results (device-local memory only).
-          <PollList
-            items={open}
-            href={(p) => `/p/${encodeURIComponent(p.id)}${hasAnswered(p.id) ? "/results" : ""}`}
-          />
+          <PollList polls={open} href={(p) => `/p/${encodeURIComponent(p.id)}${hasAnswered(p.id) ? "/results" : ""}`} />
         )}
       </Section>
 
@@ -314,36 +295,38 @@ function PollSections({ group, polls, onChanged }: { group: Group; polls: Poll[]
 
       <Section title={copy.group.pastResults}>
         {past.length === 0 ? (
-          <EmptyState title={copy.hub.noPastTitle} body={copy.hub.noPastBody} />
+          <p className="text-body text-text-2">{copy.hub.noPastBody}</p>
         ) : (
-          <PollList items={past} href={(p) => `/p/${encodeURIComponent(p.id)}/results`} />
+          <>
+            <PollList polls={past.slice(0, pastLimit)} href={(p) => `/p/${encodeURIComponent(p.id)}/results`} />
+            {past.length > pastLimit && (
+              <Button variant="secondary" icon="chevronDown" onClick={() => setPastLimit((n) => n + PAST_PAGE)}>
+                {copy.hub.showMore(Math.min(PAST_PAGE, past.length - pastLimit))}
+              </Button>
+            )}
+          </>
         )}
       </Section>
     </>
   );
 }
 
-/** R10 poll card: title gets the full width; pill · closing time · turnout share the meta row. */
-function PollList({ items, href }: { items: { poll: Poll; status: PollDisplayStatus }[]; href: (p: Poll) => string }) {
+/** R10 poll card: the question, then the closing time and the turnout. */
+function PollList({ polls, href }: { polls: Poll[]; href: (p: Poll) => string }) {
   return (
     <ul className="flex flex-col gap-card-gap">
-      {items.map(({ poll, status }) => (
+      {polls.map((poll) => (
         <li key={poll.id}>
           <ListRow
             href={href(poll)}
             title={poll.title}
-            status={<StatusPill status={status} />}
             meta={
-              <>
-                <span>{formatClosing(poll.closesAt)}</span>
-                <span aria-hidden className="text-text-3">
-                  ·
-                </span>
+              <Meta>
+                <ClosingTime poll={poll} />
                 {/* Turnout only — safe to show live; never who answered. */}
-                <span className="tabular text-text-3">{copy.hub.cardTurnout(poll.votersCount, poll.frozenSize)}</span>
-              </>
+                {copy.hub.cardTurnout(poll.votersCount, poll.frozenSize)}
+              </Meta>
             }
-            trailing={null}
           />
         </li>
       ))}
@@ -352,13 +335,14 @@ function PollList({ items, href }: { items: { poll: Poll; status: PollDisplaySta
 }
 
 /**
- * P6 "Opening" row (admin only): a poll whose create transaction is in flight ("Opening…",
- * indeterminate line) or failed ("Didn't open" + "Try again", ⋯ → "Discard"). Never "Draft".
+ * P6 row (admin only): a poll whose create transaction is in flight ("Opening…", indeterminate
+ * line) or failed ("Did not open" + "Try again", ⋯ → "Discard"). Never "Draft".
  */
 function OpeningRow({ poll, onChanged }: { poll: Poll; onChanged: () => void }) {
   const [retrying, setRetrying] = useState(false);
   const [closingPassed, setClosingPassed] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
+  const [discardFailed, setDiscardFailed] = useState(false);
   const failed = poll.openState === "failed";
 
   const retry = async () => {
@@ -379,23 +363,19 @@ function OpeningRow({ poll, onChanged }: { poll: Poll; onChanged: () => void }) 
     try {
       await repo.discardPoll(poll.id);
     } catch (e) {
-      notify.error(copy.errors.generic);
+      setDiscardFailed(true);
       throw e; // keeps the confirm open
     }
     notify.success(copy.pollOpening.discarded);
     onChanged();
   };
 
-  // The poll title keeps --text-1 even on a failed row (failedTitle="neutral"); the "Didn't open"
-  // pill carries the danger colour.
   const title = poll.title;
   const body = (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <StatusPill status={failed ? "didnt-open" : "draft"} />
-      <span>
-        {failed ? (closingPassed ? copy.pollOpening.closingPassed : copy.pollOpening.didntOpenMeta) : copy.pollOpening.openingMeta}
-      </span>
-    </span>
+    <Meta>
+      {failed ? <StatusPill status="didnt-open" /> : copy.pollOpening.opening}
+      {failed ? (closingPassed ? copy.pollOpening.closingPassed : copy.pollOpening.didntOpenMeta) : copy.pollOpening.openingMeta}
+    </Meta>
   );
 
   if (!failed) return <StatusRow state="running" title={title} body={body} />;
@@ -404,7 +384,7 @@ function OpeningRow({ poll, onChanged }: { poll: Poll; onChanged: () => void }) 
     <>
       <StatusRow
         state="failed"
-        failedTitle="neutral"
+        statusInBody
         title={title}
         body={body}
         action={
@@ -417,16 +397,21 @@ function OpeningRow({ poll, onChanged }: { poll: Poll; onChanged: () => void }) 
         trailing={
           <OverflowMenu
             label={copy.pollOpening.options(poll.title)}
-            items={[{ label: copy.pollOpening.discard, onSelect: () => setDiscardOpen(true), destructive: true }]}
+            items={[{ label: copy.pollOpening.discard, icon: "reject", onSelect: () => setDiscardOpen(true), destructive: true }]}
           />
         }
       />
       <ConfirmSheet
         open={discardOpen}
-        onOpenChange={setDiscardOpen}
+        onOpenChange={(next) => {
+          setDiscardOpen(next);
+          setDiscardFailed(false);
+        }}
         title={copy.pollOpening.discardTitle}
         body={copy.pollOpening.discardBody}
+        error={discardFailed && copy.errors.generic}
         confirmLabel={copy.pollOpening.discardConfirm}
+        confirmIcon="reject"
         busyLabel={copy.pollOpening.discarding}
         destructive
         onConfirm={discard}
@@ -442,12 +427,13 @@ function OpeningRow({ poll, onChanged }: { poll: Poll; onChanged: () => void }) 
 function LeaveGroupSheet({ group, open, onOpenChange }: { group: Group; open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
   const { refreshGroups } = useShell();
+  const [failed, setFailed] = useState(false);
 
   const leave = async () => {
     try {
       await repo.leaveGroup(group.id);
     } catch (e) {
-      notify.error(copy.leaveGroup.failed);
+      setFailed(true);
       throw e; // keeps the confirm open
     }
     notify.success(copy.leaveGroup.left(group.name));
@@ -459,9 +445,13 @@ function LeaveGroupSheet({ group, open, onOpenChange }: { group: Group; open: bo
   return (
     <ConfirmSheet
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        onOpenChange(next);
+        setFailed(false);
+      }}
       title={copy.leaveGroup.title(group.name)}
       body={copy.leaveGroup.body}
+      error={failed && copy.leaveGroup.failed}
       confirmLabel={copy.leaveGroup.confirm}
       confirmIcon="leave"
       busyLabel={copy.leaveGroup.leaving}

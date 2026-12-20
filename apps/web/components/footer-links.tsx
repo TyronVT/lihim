@@ -12,7 +12,7 @@ export interface FooterLinksProps {
 }
 
 const row =
-  "flex min-h-12 items-center gap-3 rounded-md px-1 text-label text-text-2 transition-colors duration-fast hover:text-text-1";
+  "flex min-h-12 items-center gap-3 px-1 text-label text-text-2 pressable-row hover:text-text-1";
 
 /**
  * The footer row (R14): eye-off + "Who can see what" as a 48 px row at the end of Home, L2,
@@ -21,7 +21,7 @@ const row =
  */
 export function FooterLinks({ settings, className }: FooterLinksProps) {
   return (
-    <nav aria-label={copy.shell.footerLabel} className={cn("flex flex-col", HIDE_IN_SHELL_LG, className)}>
+    <nav aria-label={copy.shell.footerLabel} className={cn("flex flex-col divide-y divide-border", HIDE_IN_SHELL_LG, className)}>
       <Link href="/privacy" className={row}>
         <Icon icon="anonymous" className="shrink-0" />
         <span className="flex-1">{copy.shell.privacy}</span>
@@ -29,13 +29,13 @@ export function FooterLinks({ settings, className }: FooterLinksProps) {
       </Link>
       {settings && (
         <>
-          <Link href={treasuryRoutes.start} className={cn(row, "border-t border-border")}>
+          <Link href={treasuryRoutes.start} className={row}>
             <Icon icon="treasury" className="shrink-0" />
             <span className="flex-1">{copy.shell.treasury}</span>
             <span className="text-caption text-text-3">{copy.shell.treasuryNote}</span>
             <Icon icon="chevronRight" className="shrink-0 text-text-3" />
           </Link>
-          <Link href="/settings" className={cn(row, "border-t border-border")}>
+          <Link href="/settings" className={row}>
             <Icon icon="settings" className="shrink-0" />
             <span className="flex-1">{copy.shell.settings}</span>
             <Icon icon="chevronRight" className="shrink-0 text-text-3" />

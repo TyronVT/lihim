@@ -26,6 +26,16 @@ test("opening a treasury again moves it to the top and keeps its name", () => {
   expect(saved.savedTreasuries()).toEqual([{ id: B, name: "" }]);
 });
 
+test("a removal can be taken back, with the name and the place in the list", () => {
+  saved.saveTreasury(A);
+  saved.renameTreasury(A, "Trip");
+  saved.saveTreasury(B);
+  saved.removeTreasury(A);
+  saved.restoreTreasury({ id: A, name: "Trip" }, 1);
+  saved.restoreTreasury({ id: A, name: "Trip" }, 1);
+  expect(saved.savedTreasuries()).toEqual([{ id: B, name: "" }, { id: A, name: "Trip" }]);
+});
+
 test("damaged content gives the entries that are still good", () => {
   for (const raw of ["{", "null", "{}", "7"]) {
     store.set(KEY, raw);

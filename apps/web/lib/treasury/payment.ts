@@ -1,18 +1,38 @@
-import { parseAmount, type TreasuryStatus } from "@lihim/treasury";
+import { formatAmount, parseAmount, type TreasuryStatus } from "@lihim/treasury";
 import { StrKey } from "@stellar/stellar-sdk";
+import { groupDigits } from "@/lib/format";
 import { addressExists, canHoldToken, type Token } from "./client";
 import { treasuryCopy } from "./copy";
 
 const t = treasuryCopy.payment;
 
+/** "1,000.5" has commas between thousands. In "1,5" and "0,500" the comma can be a decimal point, so it stays and is refused. */
+const plain = (text: string) => (/^[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(text.trim()) ? text.replaceAll(",", "") : text).trim();
+
 /** The amount that a person typed, or null if the contract cannot accept it. */
 export function readAmount(text: string): bigint | null {
   try {
-    return parseAmount(text.trim());
+    return parseAmount(plain(text));
   } catch {
     return null;
   }
 }
+
+/** What is wrong with an amount that `readAmount` refuses. */
+export function amountError(text: string): string {
+  const [, whole, fraction = ""] = /^(\d+)(?:\.(\d+))?$/.exec(plain(text)) ?? [];
+  if (!text.trim()) return t.amountMissing;
+  if (!whole) return t.invalidAmount;
+  if (fraction.length > 7) return t.amountDecimals;
+  return /[1-9]/.test(whole + fraction) ? t.amountTooLarge : t.amountZero;
+}
+
+/** "1,234.5 XLM". */
+export const amountText = (amount: bigint, tokenCode: string): string => `${groupDigits(formatAmount(amount))} ${tokenCode}`;
+
+const CENT = 100_000n;
+/** An own balance, where the last digits only distract: "9,927.62 XLM". Rounded down, so it is never too much. */
+export const roundDown = (amount: bigint): bigint => (amount < CENT ? amount : amount - (amount % CENT));
 
 export interface PaymentInput {
   recipient: string;
@@ -37,12 +57,13 @@ export function parsePayment(
 ): { payment: Payment; errors: null } | { payment: null; errors: PaymentErrors } {
   const errors: PaymentErrors = {};
   const recipient = input.recipient.trim();
-  if (recipient === treasuryId) errors.recipient = t.ownAddress;
+  if (!recipient) errors.recipient = t.recipientMissing;
+  else if (recipient === treasuryId) errors.recipient = t.ownAddress;
   else if (!StrKey.isValidEd25519PublicKey(recipient) && !StrKey.isValidContract(recipient)) {
     errors.recipient = treasuryCopy.settings.invalidMember;
   }
   const amount = readAmount(input.amount);
-  if (amount === null) errors.amount = t.invalidAmount;
+  if (amount === null) errors.amount = amountError(input.amount);
   if (!input.memo.trim()) errors.memo = t.memoMissing;
   if (amount === null || Object.keys(errors).length) return { payment: null, errors };
   return { payment: { recipient, amount, memo: input.memo }, errors: null };

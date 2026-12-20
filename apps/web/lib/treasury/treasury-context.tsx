@@ -6,6 +6,8 @@ import { loadTreasury, type LoadedTreasury } from "./client";
 
 export interface TreasuryContextValue extends LoadedTreasury {
   contractId: string;
+  /** When the first read ended (`performance.now()`). */
+  openedAt: number;
   /** The last `reload` failed, so this is what the read before it found. */
   stale: boolean;
   /** A `reload` is in progress. */
@@ -28,11 +30,12 @@ export function TreasuryProvider({
   failed: (error: unknown, reload: () => void) => ReactNode;
   children: ReactNode;
 }) {
-  const last = useRef<LoadedTreasury | null>(null);
+  const last = useRef<(LoadedTreasury & { openedAt: number }) | null>(null);
   const [reading, setReading] = useState(false);
   const query = useQuery(async () => {
     try {
-      last.current = await loadTreasury(contractId);
+      const loaded = await loadTreasury(contractId);
+      last.current = { ...loaded, openedAt: last.current?.openedAt ?? performance.now() };
       return { ...last.current, stale: false };
     } catch (error) {
       // A failed reload must not take the page down, with the message of the transaction before it.

@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, type MouseEvent } from "react";
-import { Button, Notice, Sheet, notify } from "@/components";
+import { Button, CopyButton, Icon, Notice, Sheet, notify, type ButtonProps } from "@/components";
+import { cn } from "@/lib/cn";
 import { useMutation, useQuery } from "@/lib/data/hooks";
 import { truncateMiddle } from "@/lib/format";
+import { MEDIA, useMediaQuery } from "@/lib/media";
 import { addressExists } from "@/lib/treasury/client";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { useWallet } from "@/lib/treasury/wallet";
@@ -12,9 +14,17 @@ import { Address } from "./address";
 const copy = treasuryCopy.wallet;
 const INSTALL_URL = "https://varialwallet.com/";
 
+export interface WalletButtonProps {
+  /** In the bar: smaller, and a connected account has no outline. */
+  bar?: boolean;
+  /** On a page, the wallet is usually the one thing that is missing. */
+  variant?: ButtonProps["variant"];
+}
+
 /** Connect, the connected account, or why there is none. */
-export function WalletButton() {
+export function WalletButton({ bar = false, variant = "primary" }: WalletButtonProps) {
   const { status, address, connect } = useWallet();
+  const phone = !useMediaQuery(MEDIA.md);
   const [connecting, setConnecting] = useState(false);
 
   const onConnect = async ({ currentTarget }: MouseEvent) => {
@@ -26,12 +36,20 @@ export function WalletButton() {
     around?.focus({ preventScroll: true });
   };
 
+  const look: ButtonProps = bar
+    ? { variant: "secondary", block: false, className: "min-h-11 px-3 text-label font-semibold lg:min-w-40 max-[359px]:px-2 max-[359px]:[&_svg]:hidden" }
+    : { variant, className: "md:w-auto" };
+
   switch (status) {
     case "loading":
-      return <Button variant="secondary" block={false} loading loadingLabel={copy.looking} />;
+      return (
+        <Button {...look} icon="wallet" loading loadingLabel={copy.looking}>
+          {copy.connect}
+        </Button>
+      );
     case "disconnected":
       return (
-        <Button variant="secondary" block={false} onClick={onConnect} loading={connecting} loadingLabel={copy.connecting}>
+        <Button {...look} icon="wallet" onClick={onConnect} loading={connecting} loadingLabel={copy.connecting}>
           {copy.connect}
         </Button>
       );
@@ -39,30 +57,30 @@ export function WalletButton() {
       return (
         <Sheet
           title={copy.missingTitle}
-          description={copy.missingBody}
+          description={phone ? copy.missingPhone : copy.missingBody}
           trigger={
-            <Button variant="secondary" block={false} icon="info">
+            <Button {...look} icon="wallet" data-get-wallet={bar ? undefined : ""}>
               {copy.missingShort}
             </Button>
           }
-          footer={
+          footer={phone ? (
+            // No extension can come here, so the link goes to a computer.
+            <CopyButton variant="primary" value={window.location.href}>
+              {treasuryCopy.start.copyLink}
+            </CopyButton>
+          ) : (
             <>
               <Button asChild icon="external">
                 <a href={INSTALL_URL} target="_blank" rel="noopener noreferrer">
                   {copy.install}
                 </a>
               </Button>
-              <Button variant="secondary" icon="retry" onClick={onConnect} loading={connecting} loadingLabel={copy.looking}>
+              <Button variant="secondary" size="large" icon="retry" onClick={onConnect} loading={connecting} loadingLabel={copy.looking}>
                 {copy.lookAgain}
               </Button>
             </>
-          }
-        >
-          <div className="flex flex-col gap-3 text-body text-text-2">
-            <p>{copy.missingReload}</p>
-            <p>{copy.missingPhone}</p>
-          </div>
-        </Sheet>
+          )}
+        />
       );
     case "wrong-network":
       return (
@@ -74,30 +92,37 @@ export function WalletButton() {
             title={copy.wrongNetworkTitle}
             description={copy.wrongNetworkBody}
             trigger={
-              <Button variant="secondary" block={false} icon="warning" className="text-warning">
-                {copy.wrongNetworkTitle}
+              <Button {...look} icon="warning">
+                {copy.wrongNetworkShort}
               </Button>
             }
-            footer={<DisconnectButton />}
+            footer={
+              <>
+                <Button icon="retry" onClick={onConnect} loading={connecting} loadingLabel={copy.looking}>
+                  {copy.checkAgain}
+                </Button>
+                <DisconnectButton />
+              </>
+            }
           />
         </>
       );
     case "connected":
       // A new account starts with its own checks and messages.
-      return <Account key={address} address={address!} />;
+      return <Account key={address} address={address!} look={look} bar={bar} />;
   }
 }
 
 function DisconnectButton() {
   const { disconnect } = useWallet();
   return (
-    <Button variant="secondary" onClick={disconnect}>
+    <Button variant="secondary" icon="disconnect" onClick={disconnect}>
       {copy.disconnect}
     </Button>
   );
 }
 
-function Account({ address }: { address: string }) {
+function Account({ address, look, bar }: { address: string; look: ButtonProps; bar: boolean }) {
   const wallet = useWallet();
   const exists = useQuery(() => addressExists(address), [address]);
   const unfunded = exists.data === false;
@@ -114,12 +139,19 @@ function Account({ address }: { address: string }) {
       description={copy.publicNote}
       trigger={
         unfunded ? (
-          <Button variant="secondary" block={false} icon="warning" className="text-warning">
+          <Button {...look} icon="warning">
             {copy.unfundedShort}
           </Button>
         ) : (
-          <Button variant="secondary" block={false} className="font-mono" aria-label={copy.open(short)}>
-            {short}
+          <Button
+            {...look}
+            variant={bar ? "ghost" : "secondary"}
+            icon="wallet"
+            className={cn(look.className, bar && "-mr-3 hover:bg-surface-raised")}
+            aria-label={copy.open(short)}
+          >
+            <span className="font-mono text-mono font-normal">{short}</span>
+            <Icon icon="chevronDown" size={16} />
           </Button>
         )
       }
@@ -132,7 +164,7 @@ function Account({ address }: { address: string }) {
             tone="warning"
             title={copy.unfundedTitle}
             action={
-              <Button onClick={() => fund.run().catch(() => {})} loading={fund.pending} loadingLabel={copy.funding}>
+              <Button icon="plus" onClick={() => fund.run().catch(() => {})} loading={fund.pending} loadingLabel={copy.funding}>
                 {copy.fund}
               </Button>
             }

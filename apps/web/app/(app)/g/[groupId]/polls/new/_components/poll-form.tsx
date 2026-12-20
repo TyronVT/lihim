@@ -1,17 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
-  AnonymityBanner,
+  AddCard,
   AppBar,
   Button,
   Card,
-  FooterLinks,
-  HIDE_IN_SHELL_LG,
   Icon,
-  PageHeader,
-  PinnedFooter,
   Screen,
   SegmentedControl,
   ShellHeader,
@@ -20,13 +16,16 @@ import {
   TextArea,
   TextField,
   notify,
+  type IconName,
 } from "@/components";
+import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { PollNotOpenedError, repo, SmallGroupError, type Group, type PollKind } from "@/lib/data";
 import { formatWhen } from "@/lib/format";
-import { MEDIA, useMediaQuery } from "@/lib/media";
 import { isSmallGroup, MAX_POLL_OPTIONS } from "@/lib/poll";
-import { cn } from "@/lib/cn";
+import { dropDraft, keepDraft, readDraft } from "../../../../../_shell/drafts";
+import { PageActions } from "../../../../../_shell/page-actions";
+import { PrivacyBanner } from "../../../../../_shell/privacy-banner";
 import { InviteSheet } from "../../../_components/invite-sheet";
 import { PollPreview } from "./poll-preview";
 import { ReviewSheet } from "./review-sheet";
@@ -46,21 +45,24 @@ const FORM_ID = "new-poll-form";
 const QUESTION_ID = "poll-question";
 const CLOSES_ID = "poll-closes-at";
 const OPTIONS_ERROR_ID = "poll-options-error";
-const OPTIONS_HINT_ID = "poll-options-hint";
+const OPTIONS_COUNT_ID = "poll-options-count";
 const QUESTION_MAX = 140;
 const OPTION_MAX = 60;
 const MIN_OPTIONS = 2;
 
+const EXIT_MS = 140;
+
 // Same look as the shared TextField control; options need a compact row with an inline
 // remove button, which TextField's label-above shell doesn't allow.
 const optionInput =
-  "h-12 w-full min-w-0 flex-1 rounded-sm border border-border-control bg-surface px-3 text-body text-text-1 " +
-  "placeholder:text-text-3 transition-[border-color] duration-fast hover:border-text-3 aria-invalid:border-danger disabled:opacity-40";
+  "h-12 w-full min-w-0 flex-1 rounded-sm border border-border-control bg-surface px-3 text-[1rem] text-text-1 " +
+  "placeholder:text-text-3 transition-[border-color] duration-fast hover:border-text-3 aria-invalid:border-danger " +
+  "disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-tint disabled:text-text-3 lg:h-11";
 
-const KIND_OPTIONS: { value: PollKind; label: string }[] = [
-  { value: "single", label: copy.poll.kindSingle },
-  { value: "yesno", label: copy.poll.kindYesNo },
-  { value: "rating", label: copy.poll.kindRating },
+const KIND_OPTIONS: { value: PollKind; label: string; icon: IconName }[] = [
+  { value: "single", label: copy.poll.kindSingle, icon: "list" },
+  { value: "yesno", label: copy.poll.kindYesNo, icon: "approve" },
+  { value: "rating", label: copy.poll.kindRating, icon: "rating" },
 ];
 
 const PRESET_OPTIONS: { value: ClosingPreset; label: string }[] = [
@@ -75,6 +77,26 @@ interface OptionDraft {
   label: string;
 }
 
+interface PollDraft {
+  kind: PollKind;
+  title: string;
+  options: OptionDraft[];
+  preset: ClosingPreset;
+  custom: string;
+  hideLiveTally: boolean;
+}
+const EMPTY: PollDraft = {
+  kind: "single",
+  title: "",
+  options: [
+    { key: 1, label: "" },
+    { key: 2, label: "" },
+  ],
+  preset: DEFAULT_PRESET,
+  custom: "",
+  hideLiveTally: true,
+};
+
 function closesAtFor(preset: ClosingPreset, custom: string, now: number): number | null {
   return preset === "custom" ? fromLocalInputValue(custom) : presetClosesAt(preset, now);
 }
@@ -84,37 +106,38 @@ export function PollForm({ group, backHref }: { group: Group; backHref: string }
   const router = useRouter();
   // "now" is a snapshot so render stays pure; refreshed whenever we validate.
   const [now, setNow] = useState(() => Date.now());
-  const [kind, setKind] = useState<PollKind>("single");
-  const [title, setTitle] = useState("");
-  const [options, setOptions] = useState<OptionDraft[]>([
-    { key: 1, label: "" },
-    { key: 2, label: "" },
-  ]);
-  const nextKey = useRef(3);
-  const [preset, setPreset] = useState<ClosingPreset>(DEFAULT_PRESET);
-  const [custom, setCustom] = useState("");
-  const [hideLiveTally, setHideLiveTally] = useState(true);
+  const draftKey = `poll:${group.id}`;
+  const [start] = useState(() => readDraft<PollDraft>(draftKey) ?? EMPTY);
+  const [kind, setKind] = useState(start.kind);
+  const [title, setTitle] = useState(start.title);
+  const [options, setOptions] = useState(start.options);
+  const nextKey = useRef(Math.max(...start.options.map((o) => o.key)) + 1);
+  const [preset, setPreset] = useState(start.preset);
+  const [custom, setCustom] = useState(start.custom);
+  const [hideLiveTally, setHideLiveTally] = useState(start.hideLiveTally);
   const [showErrors, setShowErrors] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [openFailed, setOpenFailed] = useState(false);
+  // The option that fades out. It leaves the list after that.
+  const [leaving, setLeaving] = useState<number | null>(null);
   // True from "Open poll" until we navigate away (or it fails and the admin can try again).
   const [opening, setOpening] = useState(false);
-  // Behaviour only (layout stays in CSS: the preview rail shows from lg, beside the form at xl):
-  // at ≥ xl the preview replaces the review sheet (spec L5 "Expanded").
-  const wide = useMediaQuery(MEDIA.xl);
   // Set when the server says the group shrank below min_members since this screen loaded.
   const [serverBlock, setServerBlock] = useState<{ memberCount: number; minMembers: number } | null>(null);
 
   const inputs = useRef(new Map<number, HTMLInputElement>());
-  const focusAfterRender = useRef<number | "add" | null>(null);
-  const addButton = useRef<HTMLButtonElement>(null);
+  const focusAfterRender = useRef<number | null>(null);
 
   useEffect(() => {
-    const target = focusAfterRender.current;
-    if (target === null) return;
+    if (focusAfterRender.current === null) return;
+    inputs.current.get(focusAfterRender.current)?.focus();
     focusAfterRender.current = null;
-    if (target === "add") addButton.current?.focus();
-    else inputs.current.get(target)?.focus();
   }, [options]);
+
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!sent.current) keepDraft(draftKey, { kind, title, options, preset, custom, hideLiveTally } satisfies PollDraft);
+  }, [draftKey, kind, title, options, preset, custom, hideLiveTally]);
 
   const memberCount = serverBlock?.memberCount ?? group.memberCount;
   const minMembers = serverBlock?.minMembers ?? group.minMembers;
@@ -143,11 +166,24 @@ export function PollForm({ group, backHref }: { group: Group; backHref: string }
   };
 
   const removeOption = (index: number) => {
-    if (options.length <= MIN_OPTIONS) return;
+    const { key } = options[index]!;
     // Keep focus on a neighbour instead of dropping it to <body>.
     const neighbour = options[index - 1] ?? options[index + 1];
-    focusAfterRender.current = neighbour?.key ?? "add";
-    setOptions((prev) => prev.filter((_, i) => i !== index));
+    setLeaving(key);
+    window.setTimeout(() => {
+      focusAfterRender.current = neighbour?.key ?? null;
+      setLeaving(null);
+      setOptions((prev) => (prev.length > MIN_OPTIONS ? prev.filter((o) => o.key !== key) : prev));
+    }, EXIT_MS);
+  };
+
+  /** Enter goes to the next option, or adds one after the last. It never sends the form. */
+  const onOptionKeyDown = (e: KeyboardEvent, index: number) => {
+    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    const next = options[index + 1];
+    if (next) inputs.current.get(next.key)?.focus();
+    else if (options[index]!.label.trim()) addOption();
   };
 
   const setOptionLabel = (key: number, label: string) =>
@@ -165,9 +201,16 @@ export function PollForm({ group, backHref }: { group: Group; backHref: string }
   };
 
   // ---- submit -------------------------------------------------------------
+  /** Runs from the review sheet, which closes when this returns and stays open when it throws. */
   const openPoll = async () => {
     if (closesAt === null || opening) return;
     setOpening(true);
+    setOpenFailed(false);
+    const done = () => {
+      sent.current = true;
+      dropDraft(draftKey);
+      router.replace(backHref);
+    };
     try {
       // With NEXT_PUBLIC_DATA=supabase this signs `create_poll` with the per-group admin key and
       // sends it via `submit-admin-tx` (lib/data/supabase.ts). The contract freezes the root +
@@ -182,12 +225,12 @@ export function PollForm({ group, backHref }: { group: Group; backHref: string }
       });
       // P6: it comes back as a draft ("Opening…") and opens once it lands; L3 shows that row.
       notify(t.openingToast);
-      router.replace(backHref);
+      done();
     } catch (err) {
       if (err instanceof SmallGroupError) {
-        // Close the sheet and fall back to the blocked state; the card explains why.
+        // Back to the form in its blocked state; the card explains why.
+        window.scrollTo(0, 0);
         setOpening(false);
-        setReviewOpen(false);
         setServerBlock({ memberCount: err.memberCount, minMembers: err.minMembers });
         return;
       }
@@ -195,11 +238,12 @@ export function PollForm({ group, backHref }: { group: Group; backHref: string }
       // here would make a second poll, so hand over to L3's "Try again" row when that happened.
       if (err instanceof PollNotOpenedError) {
         notify.error(t.didntOpen);
-        router.replace(backHref);
+        done();
         return;
       }
       setOpening(false);
-      notify.error(t.failed); // the review sheet stays open for another try
+      setOpenFailed(true);
+      throw err;
     }
   };
 
@@ -211,56 +255,45 @@ export function PollForm({ group, backHref }: { group: Group; backHref: string }
     const freshClosingError = validateClosing(closesAtFor(preset, custom, fresh), fresh);
     if (titleError || optionsError || freshClosingError) {
       setShowErrors(true);
-      if (titleError) document.getElementById(QUESTION_ID)?.focus();
-      else if (optionsError) inputs.current.get(options.find((o) => !o.label.trim())?.key ?? options[0]!.key)?.focus();
-      else document.getElementById(CLOSES_ID)?.focus();
+      // Of two equal options the last one is the one to change.
+      const badOption = hasDuplicate ? options.findLast((o) => isDuplicate(o.label)) : options.find((o) => !o.label.trim());
+      const field = titleError
+        ? document.getElementById(QUESTION_ID)
+        : optionsError
+          ? inputs.current.get(badOption!.key)
+          : document.getElementById(CLOSES_ID);
+      field?.focus();
+      // In the middle, so that the error text beside the field shows too.
+      field?.scrollIntoView({ block: "center" });
       return;
     }
-    // ≥ 1280: the preview beside the form already showed what members get.
-    if (wide) void openPoll();
-    else setReviewOpen(true);
+    setReviewOpen(true);
   };
 
   const showSmallWarning = !blocked && isSmallGroup(memberCount);
 
-  const primary = (
-    <Button icon="openPoll" type="submit" form={FORM_ID} disabled={blocked} loading={opening} loadingLabel={t.opening}>
-      {t.openCta}
-    </Button>
-  );
-
-  const preview = !blocked ? (
-      <PollPreview
-        kind={kind}
-        title={title}
-        optionLabels={options.map((o) => o.label)}
-        closesAt={closingError ? null : closesAt}
-        now={now}
-        memberCount={memberCount}
-      />
-    ) : undefined;
-
   return (
     <>
-      <AppBar title={t.title} backHref={backHref} settings />
+      <AppBar title={t.heading(group.name)} backHref={backHref} backLabel={group.name} settings />
       <Screen
-        withFooter
-        width="form"
-        header={
-          <ShellHeader
-            back={{ href: backHref, label: group.name }}
-            title={t.title}
-            context={t.heading(group.name)}
-            actions={primary}
-          />
+        withFooter={!blocked}
+        width="full"
+        header={<ShellHeader back={{ href: backHref, label: group.name }} title={t.heading(group.name)} />}
+        rail={
+          !blocked && (
+            <PollPreview
+              kind={kind}
+              title={title}
+              optionLabels={options.map((o) => o.label)}
+              closesAt={closingError ? null : closesAt}
+              now={now}
+            />
+          )
         }
-        rail={preview}
         railFrom="lg"
         railLabel={t.previewTitle}
       >
-        <div className="flex flex-col gap-4">
-          {/* No hero above the fold on desktop (spec §3); the page header names the group. */}
-          <PageHeader illustration="poll" illustrationSize={64} title={t.heading(group.name)} className={HIDE_IN_SHELL_LG} />
+        <div className="flex flex-col gap-4 empty:hidden">
           {blocked ? (
             <SmallGroupWarning
               variant="blocking"
@@ -271,15 +304,15 @@ export function PollForm({ group, backHref }: { group: Group; backHref: string }
                   groupId={group.id}
                   groupName={group.name}
                   trigger={
-                    <Button variant="secondary" icon="invite">
-                      {t.blockedInvite}
+                    <Button icon="invite" className="lg:w-auto lg:self-start">
+                      {copy.group.invite}
                     </Button>
                   }
                 />
               }
             />
           ) : (
-            <AnonymityBanner>{copy.anonymity.bannerCreatePoll}</AnonymityBanner>
+            <PrivacyBanner>{copy.anonymity.bannerCreatePoll}</PrivacyBanner>
           )}
           {showSmallWarning && <SmallGroupWarning />}
         </div>
@@ -315,16 +348,29 @@ export function PollForm({ group, backHref }: { group: Group; backHref: string }
                   <span id="poll-options-label" className="text-label text-text-2">
                     {t.options}
                   </span>
-                  <span aria-live="polite" className="text-caption text-text-3 tabular">
+                  <span id={OPTIONS_COUNT_ID} aria-live="polite" className="text-caption text-text-3 tabular">
                     {t.optionCount(options.length, MAX_POLL_OPTIONS)}
                   </span>
                 </div>
+                {showErrors && optionsError && (
+                  <p id={OPTIONS_ERROR_ID} role="alert" className="text-caption text-danger">
+                    {optionsError}
+                  </p>
+                )}
                 <ol className="flex flex-col gap-2">
                   {options.map((o, i) => {
                     const invalid =
                       showErrors && !!optionsError && (hasDuplicate ? isDuplicate(o.label) : !o.label.trim());
                     return (
-                      <li key={o.key} className="flex items-center gap-2">
+                      <li
+                        key={o.key}
+                        className={cn(
+                          "flex items-center gap-2 transition-[opacity,translate]",
+                          // The two options of a new form are there from the start and do not move.
+                          o.key > MIN_OPTIONS && "starting:-translate-y-1 starting:opacity-0",
+                          leaving === o.key ? "opacity-0 duration-exit ease-exit" : "duration-appear ease-appear",
+                        )}
+                      >
                         <input
                           ref={(el) => {
                             if (el) inputs.current.set(o.key, el);
@@ -335,8 +381,11 @@ export function PollForm({ group, backHref }: { group: Group; backHref: string }
                           maxLength={OPTION_MAX}
                           value={o.label}
                           onChange={(e) => setOptionLabel(o.key, e.target.value)}
+                          onKeyDown={(e) => onOptionKeyDown(e, i)}
+                          enterKeyHint="next"
+                          autoComplete="off"
                           aria-invalid={invalid || undefined}
-                          aria-describedby={showErrors && optionsError ? OPTIONS_ERROR_ID : OPTIONS_HINT_ID}
+                          aria-describedby={showErrors && optionsError ? OPTIONS_ERROR_ID : OPTIONS_COUNT_ID}
                           className={optionInput}
                         />
                         {options.length > MIN_OPTIONS && (
@@ -344,7 +393,7 @@ export function PollForm({ group, backHref }: { group: Group; backHref: string }
                             type="button"
                             aria-label={t.removeOption(i + 1)}
                             onClick={() => removeOption(i)}
-                            className="inline-flex size-12 shrink-0 items-center justify-center rounded-md text-text-2 transition-colors duration-fast hover:bg-surface hover:text-text-1 disabled:opacity-40"
+                            className="inline-flex size-12 shrink-0 items-center justify-center rounded-md text-text-2 pressable hover:bg-surface hover:text-text-1 disabled:opacity-40 lg:size-11"
                           >
                             <Icon icon="close" />
                           </button>
@@ -353,24 +402,7 @@ export function PollForm({ group, backHref }: { group: Group; backHref: string }
                     );
                   })}
                 </ol>
-                <Button
-                  ref={addButton}
-                  variant="secondary"
-                  onClick={addOption}
-                  disabled={blocked || options.length >= MAX_POLL_OPTIONS}
-                  icon="plus"
-                >
-                  {t.addOption}
-                </Button>
-                {showErrors && optionsError ? (
-                  <p id={OPTIONS_ERROR_ID} className="text-caption text-danger">
-                    {optionsError}
-                  </p>
-                ) : (
-                  <p id={OPTIONS_HINT_ID} className="text-caption text-text-3">
-                    {copy.poll.maxOptions}
-                  </p>
-                )}
+                {!blocked && options.length < MAX_POLL_OPTIONS && <AddCard onClick={addOption}>{t.addOption}</AddCard>}
               </div>
             ) : (
               <Card className="flex items-start gap-3">
@@ -399,12 +431,18 @@ export function PollForm({ group, backHref }: { group: Group; backHref: string }
                   min={toLocalInputValue(now + MIN_OPEN_MS)}
                   max={toLocalInputValue(now + MAX_OPEN_MS)}
                   onChange={(e) => setCustom(e.target.value)}
-                  error={showErrors ? closingErrorText : undefined}
+                  hint={t.customHint}
+                  // An empty field is an error only after a try to open the poll.
+                  error={showErrors || closesAt !== null ? closingErrorText : undefined}
                 />
               )}
-              <p aria-live="polite" className={cn("flex items-center gap-2 text-label", closingError ? "text-text-3" : "text-text-1")}>
-                <Icon icon="closing" className="shrink-0 text-text-2" />
-                {closesAt !== null && !closingError ? t.closesPreview(formatWhen(closesAt, now)) : t.closingTooSoon}
+              <p aria-live="polite" className="flex items-center gap-2 text-label text-text-1 empty:hidden">
+                {closesAt !== null && !closingError && (
+                  <>
+                    <Icon icon="closing" className="shrink-0 text-text-2" />
+                    {t.closesPreview(formatWhen(closesAt, now))}
+                  </>
+                )}
               </p>
             </div>
 
@@ -417,19 +455,24 @@ export function PollForm({ group, backHref }: { group: Group; backHref: string }
             />
           </fieldset>
         </form>
-        <FooterLinks />
-      </Screen>
 
-      <PinnedFooter>
-        {!blocked && <p className="text-caption text-text-3 tabular">{t.frozenNote(memberCount)}</p>}
-        {primary}
-      </PinnedFooter>
+        {!blocked && (
+          <PageActions>
+            <Button icon="openPoll" type="submit" form={FORM_ID} loading={opening && !reviewOpen}>
+              {t.openCta}
+            </Button>
+          </PageActions>
+        )}
+      </Screen>
 
       <ReviewSheet
         open={reviewOpen}
-        onOpenChange={setReviewOpen}
-        busy={opening}
-        onConfirm={() => void openPoll()}
+        onOpenChange={(next) => {
+          setReviewOpen(next);
+          setOpenFailed(false);
+        }}
+        error={openFailed && t.failed}
+        onConfirm={openPoll}
         review={{
           kind,
           title: title.trim(),

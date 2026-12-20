@@ -1,23 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Button, EmptyState, Notice, Skeleton, SkeletonList } from "@/components";
+import { Button, EmptyState, Notice } from "@/components";
 import { copy } from "@/lib/copy";
 import { ForbiddenError, NotFoundError } from "@/lib/data";
 import { APP_HOME } from "@/lib/routes";
-
-/** Static placeholder for a group screen while the first read is in flight. */
-export function GroupLoading() {
-  return (
-    <div className="flex flex-col gap-section">
-      <div className="flex items-center gap-4" aria-hidden>
-        <Skeleton className="size-16" />
-        <Skeleton className="h-9 w-40" />
-      </div>
-      <SkeletonList count={3} />
-    </div>
-  );
-}
 
 /** Group missing, or the viewer isn't in it. No hint about which (membership is private). */
 export function GroupNotFound() {

@@ -15,11 +15,3 @@ export const SHOW_IN_SHELL_LG = "hidden lg:[[data-shell]_&]:block";
 
 /** Screen withFooter: the pinned footer is gone at ≥ lg inside a shell, so drop its clearance. */
 export const NO_FOOTER_PAD_IN_SHELL_LG = "lg:[[data-shell]_&]:pb-14";
-
-/**
- * Row actions (the `⋯` on L4) that appear on row hover/focus at ≥ lg on hover-capable
- * devices only. Below lg, and on touch, they stay visible (spec §3 "No hover-only actions on
- * touch devices"). Needs a `group/row` ancestor (DataTable rows have it).
- */
-export const REVEAL_ON_ROW_HOVER =
-  "[@media(hover:hover)_and_(min-width:1024px)]:opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 data-[state=open]:opacity-100";

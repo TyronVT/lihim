@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Section, TextField } from "@/components";
+import { Button, Panel, TextField } from "@/components";
 import { useMutation } from "@/lib/data/hooks";
 import { loadTreasury } from "@/lib/treasury/client";
 import { treasuryCopy } from "@/lib/treasury/copy";
@@ -17,37 +17,43 @@ export function OpenTreasuryForm() {
   const router = useRouter();
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const [empty, setEmpty] = useState(false);
   const check = useMutation(loadTreasury);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const id = contractIdFrom(text);
+    setEmpty(!id);
+    if (!id) return input.current?.focus();
     try {
       await check.run(id);
-      router.push(treasuryRoutes.home(id));
+      if (input.current) router.push(treasuryRoutes.home(id)); // not if the person left meanwhile
     } catch {
       input.current?.focus(); // `check.error` is the field's message
     }
   };
 
   return (
-    <Section title={c.openTitle}>
+    <Panel title={c.openTitle}>
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">
         <TextField
           ref={input}
           label={c.openLabel}
           hint={c.openHint}
-          error={check.error ? errorMessage(check.error) : undefined}
+          error={empty ? c.openMissing : check.error ? errorMessage(check.error) : undefined}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value);
+            setEmpty(false);
+          }}
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
         />
-        <Button type="submit" variant="secondary" loading={check.pending} loadingLabel={c.opening}>
+        <Button type="submit" variant="secondary" icon="open" className="md:max-lg:w-auto md:max-lg:self-start" loading={check.pending} loadingLabel={c.opening}>
           {c.open}
         </Button>
       </form>
-    </Section>
+    </Panel>
   );
 }

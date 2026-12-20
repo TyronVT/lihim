@@ -1,6 +1,7 @@
 import type { ProposalState } from "@lihim/treasury";
 import { ledgerTime } from "./client";
-import { actionsFor, loadAccountVotes, loadProposal, stepEnds, type AccountVotes, type ProposalAction } from "./proposals";
+import { paymentIssues } from "./execute";
+import { actionsFor, loadAccountVotes, loadProposal, stepEnds, type AccountVotes } from "./proposals";
 
 /** Proposals per page. The contract has no list call, so each one is a separate read. */
 export const PROPOSAL_PAGE = 10;
@@ -85,19 +86,50 @@ export async function loadProposalRows(
   return rows;
 }
 
-export interface ProposalListItem {
-  row: ProposalRow;
-  action: ProposalAction | undefined;
+export interface Task {
+  proposal: ProposalState;
+  action: "vote" | "reveal" | "execute" | "executeChange";
+  /** The last moment for it, in ledger time. */
+  until: bigint;
 }
 
-/** Adds what the viewer can do now, and puts the proposals that wait for the viewer first. */
-export function arrange(rows: ProposalRow[], viewer: Viewer | null, now: bigint): ProposalListItem[] {
-  return rows
-    .map((row) => ({
-      row,
-      action: row.proposal ? actionsFor(row.proposal, viewer && { isMember: viewer.isMember, votes: row.votes }, now)[0] : undefined,
-    }))
-    .sort((a, b) => Number(Boolean(b.action)) - Number(Boolean(a.action)));
+export interface ProposalListItem {
+  row: ProposalRow;
+  /** What the viewer must know about it: a vote to cancel is possible, or why a payment cannot be sent now. */
+  mark?: "canCancel" | "overCap" | "lowBalance";
+}
+
+/**
+ * Splits the proposals for the viewer: `tasks` are the ones that wait for them, the most urgent
+ * first. The others stay newest first. A vote to cancel is possible but nobody waits for it, and a
+ * payment that the contract would refuse now is no task either.
+ */
+export function sortForViewer(
+  rows: ProposalRow[],
+  viewer: Viewer | null,
+  treasury: Parameters<typeof paymentIssues>[2],
+  now: bigint,
+): { tasks: Task[]; others: ProposalListItem[] } {
+  const tasks: Task[] = [];
+  const others: ProposalListItem[] = [];
+  for (const row of rows) {
+    const { proposal } = row;
+    const action = proposal ? actionsFor(proposal, viewer && { isMember: viewer.isMember, votes: row.votes }, now)[0] : undefined;
+    if (!proposal || !action) {
+      others.push({ row });
+      continue;
+    }
+    const until = (action === "reveal" ? proposal.reveal_ends : stepEnds(proposal)) ?? 0n;
+    if (action === "cancel") others.push({ row, mark: "canCancel" });
+    else if (action !== "execute") tasks.push({ proposal, action, until });
+    else if (proposal.kind.tag === "ConfigChange") tasks.push({ proposal, action: "executeChange", until });
+    else {
+      const [issue] = paymentIssues(proposal.kind.values[0].amount, until, treasury, now);
+      if (issue) others.push({ row, mark: issue.kind === "lowBalance" ? "lowBalance" : "overCap" });
+      else tasks.push({ proposal, action, until });
+    }
+  }
+  return { tasks: tasks.sort((a, b) => Number(a.until - b.until)), others };
 }
 
 /** How many proposals are open. `atLeast` is true if not every proposal was read. `revealing` are the ids with votes to reveal. */

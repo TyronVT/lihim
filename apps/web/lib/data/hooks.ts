@@ -7,6 +7,15 @@ export type QueryState<T> =
   | { status: "success"; data: T; error: undefined }
   | { status: "error"; data: undefined; error: unknown };
 
+/** Quick work shows no loader at all, and a loader that shows stays long enough to read. */
+export const LOADER_WAIT_MS = 300;
+export const LOADER_HOLD_MS = 450;
+
+/** How much longer a skeleton must stay when the answer comes `elapsed` ms after the start. */
+export function skeletonRest(elapsed: number): number {
+  return elapsed > LOADER_WAIT_MS ? Math.max(0, LOADER_WAIT_MS + LOADER_HOLD_MS - elapsed) : 0;
+}
+
 const LOADING = { status: "loading", data: undefined, error: undefined } as const;
 
 const sameDeps = (a: DependencyList, b: DependencyList) =>
@@ -37,24 +46,29 @@ export function useQuery<T>(fn: () => Promise<T>, deps: DependencyList) {
   });
   const run = useRef(0);
 
-  const fetchFor = useCallback((forDeps: DependencyList) => {
+  const fetchFor = useCallback((forDeps: DependencyList, showsLoading: boolean) => {
     const id = ++run.current;
+    const start = performance.now();
+    const settle = (result: QueryState<T>) => {
+      const apply = () => {
+        if (id === run.current) setState({ deps: forDeps, result });
+      };
+      const rest = showsLoading ? skeletonRest(performance.now() - start) : 0;
+      if (rest) setTimeout(apply, rest);
+      else apply();
+    };
     fnRef.current().then(
-      (data) => {
-        if (id === run.current) setState({ deps: forDeps, result: { status: "success", data, error: undefined } });
-      },
-      (error: unknown) => {
-        if (id === run.current) setState({ deps: forDeps, result: { status: "error", data: undefined, error } });
-      },
+      (data) => settle({ status: "success", data, error: undefined }),
+      (error: unknown) => settle({ status: "error", data: undefined, error }),
     );
   }, []);
 
   useEffect(() => {
-    fetchFor(deps);
+    fetchFor(deps, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- caller controls deps like useEffect
   }, deps);
 
-  const reload = useCallback(() => fetchFor(depsRef.current), [fetchFor]);
+  const reload = useCallback(() => fetchFor(depsRef.current, false), [fetchFor]);
   const result: QueryState<T> = state.deps && sameDeps(state.deps, deps) ? state.result : LOADING;
   return { ...result, reload };
 }

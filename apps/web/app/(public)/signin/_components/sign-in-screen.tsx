@@ -2,13 +2,22 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { Button, FooterLinks, Lockup, Notice, Screen, TextField } from "@/components";
+import {
+  AppBar,
+  Button,
+  CopyButton,
+  FooterLinks,
+  Illustration,
+  Notice,
+  SHOW_IN_SHELL_LG,
+  Screen,
+  TextField,
+} from "@/components";
+import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { PasskeyCancelledError, PasskeyNotFoundError, PasskeyUnsupportedError } from "@/lib/data";
 import { DISPLAY_NAME_MAX, cleanDisplayName, displayNameError, safeNextPath, signIn, signUp, useSession } from "@/lib/session";
-import { APP_HOME } from "@/lib/routes";
-
-/** Same cap as a group name (L1); the roster row has room for it. */
+import { APP_HOME, LANDING } from "@/lib/routes";
 
 type Mode = "signin" | "create";
 type Failure = "cancelled" | "no-passkey" | "unsupported" | "failed";
@@ -40,8 +49,8 @@ function nextLine(next: string | null): string | null {
 /**
  * L0 — Sign in (P1, P5; lihim-UIUX-SPEC.md §5). One passkey prompt signs in and unlocks the
  * group identities. "New here?" switches to the new-account step: the name is asked once, then
- * "Continue" runs the same prompt in create mode (signUp takes the name, so it comes first).
- * Compact: the page itself, content on --bg. ≥ lg (focused shell): one centred 440 card.
+ * "Create account" runs the same prompt in create mode (signUp takes the name, so it comes first).
+ * Compact: app bar with Back, content on --bg. ≥ lg (focused shell): one centred 440 card.
  * A signed-in visitor is sent on to ?next= (or APP_HOME, /groups).
  */
 export function SignInScreen() {
@@ -54,7 +63,7 @@ export function SignInScreen() {
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
-  const titleRef = useRef<HTMLHeadingElement>(null);
+  const signInRef = useRef<HTMLButtonElement>(null);
   const switched = useRef(false);
 
   const signedIn = session.status === "signed-in";
@@ -62,11 +71,11 @@ export function SignInScreen() {
     if (signedIn) router.replace(safeNextPath(next));
   }, [signedIn, next, router]);
 
-  // Move focus with the step change (not on first render): the name field, or back to the title.
+  // Move focus with the step change (not on first render): the name field, or back to the button.
   useEffect(() => {
     if (!switched.current) return;
     if (mode === "create") nameRef.current?.focus();
-    else titleRef.current?.focus();
+    else signInRef.current?.focus();
   }, [mode]);
 
   const switchTo = (m: Mode) => {
@@ -110,29 +119,53 @@ export function SignInScreen() {
 
   const context = nextLine(next);
   const creating = mode === "create";
+  const title = creating ? copy.signin.createTitle : copy.signin.title;
 
   return (
-    <Screen width="form" className="pt-10 lg:pt-16">
-      <div className="flex flex-col gap-section lg:mx-auto lg:w-full lg:max-w-[440px] lg:rounded-lg lg:border lg:border-border lg:bg-surface lg:p-8 lg:shadow-raised">
-        <header className="flex flex-col gap-4">
-          <Lockup markSize={64} tagline={copy.brand.tagline} />
-          <h1 ref={titleRef} tabIndex={-1} className="text-title text-text-1 outline-none">
-            {creating ? copy.signin.createTitle : copy.signin.title}
-          </h1>
-        </header>
-
-        <div className="flex flex-col gap-4">
-          {context && !creating && <p className="text-body text-text-2">{context}</p>}
+    <>
+      <AppBar
+        title={title}
+        backHref={LANDING}
+        backLabel={creating ? copy.signin.title : copy.brand.name}
+        onBack={creating ? () => switchTo("signin") : undefined}
+      />
+      <Screen width="form" className="lg:pt-16">
+        <div className="flex flex-col gap-section lg:mx-auto lg:w-full lg:max-w-[440px] lg:rounded-lg lg:border lg:border-border lg:bg-surface lg:p-8 lg:shadow-raised">
+          <div className="flex flex-col gap-4 lg:gap-2">
+            {/* From lg the top bar has the mark. */}
+            <Illustration name="mark" size={72} className="lg:hidden" />
+            <h1 className={cn(SHOW_IN_SHELL_LG, "text-title text-text-1")}>{title}</h1>
+            <p className="text-body text-text-2">
+              {context && !creating && `${context} `}
+              {copy.signin.intro}
+            </p>
+          </div>
 
           <div aria-live="polite" className="empty:hidden">
-            {failure === "cancelled" && <p className="text-label text-text-2">{copy.signin.cancelled}</p>}
-            {failure === "no-passkey" && <Notice tone="warning" title={copy.signin.noPasskey} />}
-            {failure === "unsupported" && <Notice tone="warning" title={copy.signin.unsupported} />}
+            {failure === "cancelled" && (
+              <Notice title={copy.signin.cancelled}>
+                {creating ? copy.signin.createCancelledBody : copy.signin.cancelledBody}
+              </Notice>
+            )}
+            {failure === "no-passkey" && (
+              <Notice tone="warning" title={copy.signin.noPasskey}>
+                {copy.signin.noPasskeyBody}
+              </Notice>
+            )}
+            {failure === "unsupported" && (
+              <Notice tone="warning" title={copy.signin.unsupported}>
+                {copy.signin.unsupportedBody}
+              </Notice>
+            )}
             {failure === "failed" && <Notice tone="danger" title={copy.signin.failed} />}
           </div>
 
-          {creating ? (
-            <form noValidate onSubmit={onCreate} className="flex flex-col gap-4">
+          {failure === "unsupported" ? (
+            <CopyButton variant="primary" value={window.location.href}>
+              {copy.signin.copyLink}
+            </CopyButton>
+          ) : creating ? (
+            <form noValidate onSubmit={onCreate} className="flex flex-col gap-section">
               <TextField
                 ref={nameRef}
                 label={copy.signin.nameLabel}
@@ -150,21 +183,31 @@ export function SignInScreen() {
                 disabled={busy}
               />
               <Button type="submit" icon="createAccount" loading={busy} loadingLabel={copy.signin.creating}>
-                {copy.signin.continue}
+                {copy.signin.createCta}
               </Button>
             </form>
           ) : (
-            <Button onClick={onSignIn} icon="passkey" loading={busy} loadingLabel={copy.signin.waiting}>
+            <Button ref={signInRef} onClick={onSignIn} icon="passkey" loading={busy} loadingLabel={copy.signin.waiting}>
               {copy.signin.cta}
             </Button>
           )}
 
-          <Button variant="ghost" onClick={() => switchTo(creating ? "signin" : "create")} disabled={busy}>
-            {creating ? copy.signin.haveAccount : copy.signin.createAccount}
-          </Button>
+          {failure !== "unsupported" && (
+            <div className="flex flex-col gap-3 border-t border-border pt-5">
+              {!creating && <p className="text-center text-label text-text-2">{copy.signin.newHere}</p>}
+              <Button
+                variant="secondary"
+                icon={creating ? "passkey" : "createAccount"}
+                onClick={() => switchTo(creating ? "signin" : "create")}
+                disabled={busy}
+              >
+                {creating ? copy.signin.haveAccount : copy.signin.createAccount}
+              </Button>
+            </div>
+          )}
         </div>
-      </div>
-      <FooterLinks />
-    </Screen>
+        <FooterLinks />
+      </Screen>
+    </>
   );
 }

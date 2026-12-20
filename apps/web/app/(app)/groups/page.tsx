@@ -1,33 +1,25 @@
-import Link from "next/link";
-import { Button, FooterLinks, Lockup, PinnedFooter, Screen } from "@/components";
+import { FooterLinks, Lockup, Screen } from "@/components";
 import { copy } from "@/lib/copy";
 import { DesktopHome } from "./_home/desktop-home";
 import { GroupList } from "./_home/group-list";
 
 /**
- * Home (UC05). Compact/medium: lockup + group list + footer rows ("Who can see what",
- * "Settings"; R12, R14). ≥ lg: DesktopHome opens the last group (the sidebar has the list), or
- * shows the empty state with its own "Create group".
+ * Home (UC05). Compact/medium: the group list, with "Create group" at its end, then the footer rows
+ * (R12, R14). ≥ lg: DesktopHome opens the last group (the sidebar has the list), or shows the
+ * empty state.
  */
 export default function HomePage() {
   return (
-    <>
-      <Screen withFooter className="pt-6">
-        <h1 className="sr-only">{copy.home.title}</h1>
-        <div className="flex flex-col gap-section lg:hidden">
-          <header className="flex flex-col gap-2">
-            <Lockup markSize={48} tagline={copy.brand.tagline} />
-          </header>
+    <Screen className="pt-3">
+      <div className="flex flex-col gap-section lg:hidden">
+        <Lockup markSize={32} className="min-h-11" />
+        <div className="flex flex-col gap-4">
+          <h1 className="text-title text-text-1">{copy.home.title}</h1>
           <GroupList />
-          <FooterLinks settings />
         </div>
-        <DesktopHome />
-      </Screen>
-      <PinnedFooter>
-        <Button icon="createGroup" asChild>
-          <Link href="/groups/new">{copy.group.create}</Link>
-        </Button>
-      </PinnedFooter>
-    </>
+        <FooterLinks settings />
+      </div>
+      <DesktopHome />
+    </Screen>
   );
 }

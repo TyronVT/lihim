@@ -14,9 +14,9 @@ export function ThemeSelect({ className }: { className?: string }) {
       onValueChange={setPref}
       className={className}
       options={[
-        { value: "system", label: copy.theme.system },
-        { value: "dark", label: copy.theme.dark },
-        { value: "light", label: copy.theme.light },
+        { value: "system", label: copy.theme.system, icon: "system" },
+        { value: "dark", label: copy.theme.dark, icon: "moon" },
+        { value: "light", label: copy.theme.light, icon: "sun" },
       ]}
     />
   );

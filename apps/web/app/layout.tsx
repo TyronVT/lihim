@@ -14,18 +14,18 @@ export const metadata: Metadata = {
   title: { default: copy.brand.name, template: `%s · ${copy.brand.name}` },
   description: copy.brand.description,
   applicationName: copy.brand.name,
-  appleWebApp: { capable: true, title: copy.brand.name, statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: copy.brand.name, statusBarStyle: "default" },
   formatDetection: { telephone: false },
   openGraph: {
     type: "website",
     siteName: copy.brand.name,
-    title: `${copy.brand.name} — ${copy.brand.tagline}`,
+    title: `${copy.brand.name}: ${copy.brand.tagline}`,
     description: copy.brand.description,
     images: [{ url: "/og.png", width: 1200, height: 630, alt: `${copy.brand.name}: ${copy.brand.tagline}` }],
   },
   twitter: {
     card: "summary_large_image",
-    title: `${copy.brand.name} — ${copy.brand.tagline}`,
+    title: `${copy.brand.name}: ${copy.brand.tagline}`,
     description: copy.brand.description,
     images: ["/og.png"],
   },
@@ -34,12 +34,18 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0A0B0D",
+  // --bg of each theme. lib/theme.ts adds one before these when the member picks a theme.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F6F6F7" },
+    { media: "(prefers-color-scheme: dark)", color: "#0A0B0D" },
+  ],
   colorScheme: "dark light",
   width: "device-width",
   initialScale: 1,
   // Lets PinnedFooter/AppBar use env(safe-area-inset-*) on notched phones.
   viewportFit: "cover",
+  // Android: the keyboard makes the page shorter, so it does not cover the pinned button.
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

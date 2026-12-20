@@ -1,21 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { LihimTreasury, type ConfigChange } from "@lihim/treasury";
-import { Button, Card, Icon, Section, notify } from "@/components";
+import { Button, Icon, Section, SummaryList, notify } from "@/components";
 import { NETWORK, WASM_HASH, explorerUrl, type Token } from "@/lib/treasury/client";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { describeSettings } from "@/lib/treasury/describe";
+import { useDraft } from "@/lib/treasury/draft";
 import { treasuryRoutes } from "@/lib/treasury/routes";
 import { saveTreasury } from "@/lib/treasury/saved";
-import { NEW_TREASURY, settingsWarnings } from "@/lib/treasury/settings";
+import { MAX_MEMBERS, NEW_TREASURY, parseSettings, settingsWarnings, withCounts } from "@/lib/treasury/settings";
 import { useTx } from "@/lib/treasury/use-tx";
 import { useWallet } from "@/lib/treasury/wallet";
+import { FormActions } from "../../_components/form-actions";
 import { SettingsForm } from "../../_components/settings-form";
 import { SettingsWarnings } from "../../_components/settings-warnings";
 import { TreasuryScreen } from "../../_components/treasury-screen";
 import { TxNotice } from "../../_components/tx-notice";
+import { useReview } from "../../_components/use-review";
 import { WalletButton } from "../../_components/wallet-button";
 
 const t = treasuryCopy.create;
@@ -23,21 +26,27 @@ const t = treasuryCopy.create;
 /** Form, then review. What was typed stays until the treasury exists; then its own page opens. */
 export function CreateTreasury() {
   const router = useRouter();
-  const { address, signer } = useWallet();
-  const tx = useTx();
-  const [input, setInput] = useState(NEW_TREASURY);
-  const [review, setReview] = useState<{ settings: ConfigChange; token: Token } | null>(null);
+  const { status, address, signer } = useWallet();
+  const [input, setInput, clearInput] = useDraft("create", NEW_TREASURY);
+  // Also for a result that comes after a reload of this page.
+  const open = (contractId: string) => {
+    saveTreasury(contractId); // here too, so that a failed first read does not lose the ID
+    notify.success(t.done);
+    router.replace(treasuryRoutes.home(contractId));
+    clearInput();
+  };
+  const tx = useTx("create", (returned) => open(String(returned)));
+  // After "done", the next page is loading: a second click must not create a second treasury.
+  const pending = tx.busy || tx.state.status === "done";
+  const { review, show, back, content } = useReview<{ settings: ConfigChange; token: Token }>(pending, tx.reset);
 
-  // Each step replaces the last one, so take the keyboard and the screen reader to it.
-  const step = review ? "review" : "form";
-  const shownStep = useRef(step);
-  const content = useRef<HTMLDivElement>(null);
+  // The creator is usually a member, and forgets this easily. Only once, so that it can be removed.
+  const offered = useRef(false);
   useEffect(() => {
-    if (shownStep.current === step) return;
-    shownStep.current = step;
-    content.current?.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
-  }, [step]);
+    if (!address || offered.current) return;
+    offered.current = true;
+    if (input.members.every((member) => !member.trim())) setInput({ ...input, members: [address, ...input.members.slice(1)] });
+  }, [address, input, setInput]);
 
   const create = async ({ settings }: { settings: ConfigChange }) => {
     const sent = await tx.run((signer) =>
@@ -52,114 +61,134 @@ export function CreateTreasury() {
       content.current?.focus({ preventScroll: true }); // the button that had it was disabled
       return;
     }
-    const { contractId } = sent.treasury.options;
-    saveTreasury(contractId); // here too, so that a failed first read does not lose the ID
-    notify.success(t.done);
-    router.push(treasuryRoutes.home(contractId));
+    open(sent.treasury.options.contractId);
   };
 
-  const edit = () => {
-    tx.reset();
-    setReview(null);
+  const addMe = ({ settings: { members }, token }: { settings: ConfigChange; token: Token }) => {
+    const next = { ...input, members: [...members, address!] };
+    setInput(next);
+    // From what was typed, because a vote count that nobody set follows the number of members.
+    const { settings } = parseSettings(withCounts(next));
+    if (settings) show({ settings, token });
   };
-
-  // After "done", the next page is loading: a second click must not create a second treasury.
-  const pending = tx.state.status === "pending" || tx.state.status === "done";
 
   return (
     <TreasuryScreen
       title={t.title}
-      description={t.description}
-      back={{ href: treasuryRoutes.start, label: treasuryCopy.area.title }}
-      width="form"
+      description={review ? undefined : t.description}
+      back={
+        review && !pending
+          ? { href: treasuryRoutes.create, label: t.edit, onBack: back }
+          : { href: treasuryRoutes.start, label: treasuryCopy.start.savedTitle }
+      }
+      width={review ? "form" : "full"}
+      withFooter
     >
       <div ref={content} tabIndex={-1} className="flex flex-col gap-section outline-none">
         {review ? (
           <>
-            <Section title={t.reviewTitle}>
-              <Card>
-                <dl className="flex flex-col">
-                  <Row label={treasuryCopy.settings.members}>
-                    <ol className="flex flex-col gap-2">
-                      {review.settings.members.map((member) => (
-                        <li key={member} className="font-mono text-label break-all">
-                          {member}
-                          {member === address && <span className="font-sans text-text-2"> ({t.you})</span>}
-                        </li>
-                      ))}
-                    </ol>
-                  </Row>
-                  <Row label={t.token}>
-                    <p>{review.token.code}</p>
-                    {review.token.issuer && (
+            {/* First, because on a phone the button is pinned and the end of the page can stay unread. */}
+            <SettingsWarnings
+              warnings={settingsWarnings(review.settings, address)}
+              onAddMe={!pending && review.settings.members.length < MAX_MEMBERS ? () => addMe(review) : undefined}
+            />
+            <Section
+              title={t.reviewTitle}
+              action={
+                <Button variant="ghost" block={false} icon="edit" className="-mr-4" aria-label={t.edit} onClick={back} disabled={pending}>
+                  {t.editShort}
+                </Button>
+              }
+            >
+              <SummaryList
+                className="bg-surface"
+                items={[
+                  {
+                    label: treasuryCopy.settings.members,
+                    value: (
+                      <ol className="flex flex-col gap-2 text-left">
+                        {review.settings.members.map((member) => (
+                          <li key={member} className="font-mono text-mono break-all">
+                            {member}
+                            {member === address && <span className="font-sans text-caption font-medium text-text-2"> {t.you}</span>}
+                          </li>
+                        ))}
+                      </ol>
+                    ),
+                  },
+                  {
+                    label: t.token,
+                    value: (
                       <>
-                        <p className="text-label break-all text-text-2">{t.tokenIssuer(review.token.issuer)}</p>
-                        <p className="text-label break-all text-text-2">{t.tokenContract(review.token.id)}</p>
+                        {review.token.code}
+                        {review.token.issuer && (
+                          <span className="block text-left text-caption break-all text-text-2">
+                            <span className="block">{t.tokenIssuer(review.token.issuer)}</span>
+                            <span className="block">{t.tokenContract(review.token.id)}</span>
+                          </span>
+                        )}
                       </>
-                    )}
-                  </Row>
-                  {describeSettings(review.settings.config, review.settings.members.length, review.token.code).map((row) => (
-                    <Row key={row.key} label={row.label}>
-                      {row.value}
-                    </Row>
-                  ))}
-                </dl>
-              </Card>
-              <p className="text-body text-text-1">
-                <strong>{t.tokenNever}</strong> {t.othersByProposal}
+                    ),
+                  },
+                  ...describeSettings(review.settings.config, review.settings.members.length, review.token.code),
+                ]}
+              />
+              <p className="text-label text-text-2">
+                <strong className="font-semibold text-text-1">{t.tokenNever}</strong> {t.othersByProposal}
               </p>
-              <SettingsWarnings warnings={settingsWarnings(review.settings, address)} />
             </Section>
 
-            <div className="flex flex-col gap-3">
-              <TxNotice state={tx.state} />
-              {tx.state.status === "failed" && tx.state.uncertain && address && (
-                <div className="flex flex-col">
-                  <p className="text-body text-text-1">{t.uncertain}</p>
-                  <a
-                    href={explorerUrl.account(address)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-12 items-center gap-1 self-start text-label text-text-1 underline underline-offset-4"
-                  >
-                    {t.openAccount}
-                    <Icon icon="external" size={14} />
-                  </a>
-                </div>
-              )}
+            <FormActions
+              notice={
+                <>
+                  <TxNotice state={tx.state} />
+                  {tx.state.status === "failed" && tx.state.uncertain && address && (
+                    <div className="flex flex-col">
+                      <p className="text-label text-text-1">{t.uncertain}</p>
+                      <a
+                        href={explorerUrl.account(address)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-12 items-center gap-1 self-start text-label text-text-1 underline underline-offset-4 pressable-row"
+                      >
+                        {t.openAccount}
+                        <Icon icon="external" size={16} />
+                      </a>
+                    </div>
+                  )}
+                </>
+              }
+            >
               {signer || pending ? (
-                <Button onClick={() => void create(review)} loading={pending} loadingLabel={treasuryCopy.tx.pendingLabel}>
+                <Button icon="treasury" onClick={() => void create(review)} loading={pending} loadingLabel={treasuryCopy.tx.pendingLabel}>
                   {t.submit}
                 </Button>
               ) : (
                 <>
-                  <p className="text-body text-text-2">{t.needWallet}</p>
+                  <p className="text-label text-text-2">{t.needWallet}</p>
                   <WalletButton />
                 </>
               )}
-              <Button variant="secondary" onClick={edit} disabled={pending}>
-                {t.edit}
-              </Button>
-            </div>
+            </FormActions>
           </>
         ) : (
           <SettingsForm
             value={input}
             onChange={setInput}
+            notice={
+              <>
+                {/* In view from the start. The form can be filled in without a wallet. */}
+                {!signer && status !== "loading" && <p className="text-label font-normal text-text-2">{t.needWallet}</p>}
+                {/* A transaction from before a reload can still be on its way. */}
+                <TxNotice state={tx.state} />
+              </>
+            }
+            disabled={pending}
             submitLabel={t.review}
-            onSubmit={(settings, token) => setReview({ settings, token })}
+            onSubmit={(settings, token) => show({ settings, token })}
           />
         )}
       </div>
     </TreasuryScreen>
-  );
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1 border-b border-border py-3 first:pt-0 last:border-b-0 last:pb-0">
-      <dt className="text-caption text-text-3">{label}</dt>
-      <dd className="text-body text-text-1">{children}</dd>
-    </div>
   );
 }

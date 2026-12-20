@@ -7,12 +7,14 @@ import {
   AppBar,
   Button,
   Card,
+  CopyButton,
   EmptyState,
   FooterLinks,
   Icon,
   Illustration,
   Notice,
   PinnedFooter,
+  SHOW_IN_SHELL_LG,
   Screen,
   Skeleton,
   TextField,
@@ -27,9 +29,7 @@ import { useQuery } from "@/lib/data/hooks";
 import { formatWhen } from "@/lib/format";
 import { DISPLAY_NAME_MAX, cleanDisplayName, displayNameError, signIn, signUp, useSession } from "@/lib/session";
 import { PasskeyCancelledError, PasskeyUnsupportedError, unlockGroupIdentity } from "./passkey";
-import { APP_HOME } from "@/lib/routes";
-
-/** Same cap as L0's name field. */
+import { APP_HOME, LANDING } from "@/lib/routes";
 
 /**
  * ≥ lg (focused shell): the content becomes one centred 480 card (lihim-UIUX-SPEC.md §5 L2);
@@ -111,10 +111,10 @@ export function JoinFlow({ token }: { token: string }) {
       <AppBar title={copy.join.title} backHref={signedIn ? APP_HOME : undefined} />
       {loading ? (
         <Screen width="form">
-          <div role="status" className={cn(LG_CARD, "items-center gap-4")}>
+          <div role="status" className={cn(LG_CARD, "gap-4")}>
             <span className="sr-only">{copy.common.loading}</span>
-            <Skeleton className="size-24" />
-            <Skeleton className="h-40 w-full" />
+            <Skeleton className="h-44 w-full" />
+            <Skeleton className="h-16 w-full" />
             <Skeleton className="hidden h-12 w-full lg:block" />
           </div>
         </Screen>
@@ -144,11 +144,11 @@ export function JoinFlow({ token }: { token: string }) {
               action={
                 signedIn ? (
                   <Button asChild variant="secondary" icon="groups">
-                    <Link href={APP_HOME}>{copy.join.home}</Link>
+                    <Link href={APP_HOME} data-home-action="">{copy.join.home}</Link>
                   </Button>
                 ) : (
-                  <Button asChild variant="secondary" icon="anonymous">
-                    <Link href="/privacy">{copy.join.whatIsLihim}</Link>
+                  <Button asChild variant="secondary" icon="info">
+                    <Link href={LANDING}>{copy.join.whatIsLihim}</Link>
                   </Button>
                 )
               }
@@ -214,6 +214,8 @@ function InvitePreviewScreen({
     setMode((m) => (m === "create" ? "signin" : "create"));
   };
 
+  const failure = phase.kind === "failed" ? phase.reason : null;
+
   // The form wraps the name field so Enter submits; the PinnedFooter button targets it by id.
   const formId = "join-form";
   const primary = (className?: string) =>
@@ -221,6 +223,10 @@ function InvitePreviewScreen({
       <Button asChild icon="join" className={className}>
         <Link href={groupHref}>{copy.join.openGroup}</Link>
       </Button>
+    ) : failure === "unsupported" ? (
+      <CopyButton variant="primary" value={window.location.href} className={className}>
+        {copy.signin.copyLink}
+      </CopyButton>
     ) : (
       <Button
         type="submit"
@@ -234,27 +240,46 @@ function InvitePreviewScreen({
       </Button>
     );
 
-  const failure = phase.kind === "failed" ? phase.reason : null;
+  // Beside the button on every size: in the pinned footer on a phone, else the footer covers it.
+  const problem = failure && failure !== "invalid" && (
+    <Notice
+      tone={failure === "error" ? "danger" : failure === "cancelled" ? "info" : "warning"}
+      title={
+        failure === "cancelled"
+          ? copy.signin.cancelled
+          : failure === "unsupported"
+            ? copy.signin.unsupported
+            : failure === "no-passkey"
+              ? copy.signin.noPasskey
+              : copy.join.failed
+      }
+    >
+      {failure === "cancelled" && copy.signin.cancelledBody}
+      {failure === "unsupported" && copy.signin.unsupportedBody}
+      {failure === "no-passkey" && copy.signin.noPasskeyBody}
+    </Notice>
+  );
 
   return (
     <>
-      <Screen withFooter width="form">
+      <Screen withFooter width="form" className="animate-fade-in">
         <div className={LG_CARD}>
           <h1 className={LG_H1}>{copy.join.title}</h1>
-          <div className="flex flex-col items-center gap-4 pt-2 lg:pt-0">
-            <Illustration name="group" size={96} />
-            <p className="text-label text-text-2">{copy.join.invitedTo}</p>
-          </div>
-
-          <Card className={cn("flex flex-col gap-3", LG_FLAT)}>
-            <h2 className="text-title text-text-1">{preview.groupName}</h2>
-            {preview.description && <p className="text-body text-text-2">{preview.description}</p>}
-            <ul className="flex flex-col gap-2 border-t border-border pt-3 text-label text-text-2">
-              <li className="flex items-center gap-2 text-text-1">
-                <Icon icon="members" className="shrink-0 text-text-2" />
+          <Card className={cn("flex flex-col gap-4", LG_FLAT)}>
+            <div className="flex items-start gap-4">
+              <Illustration name="group" size={56} className="max-[18rem]:hidden" />
+              <div className="flex min-w-0 flex-col gap-1">
+                <p className="text-label text-text-2">{copy.join.invitedTo}</p>
+                <h2 className="text-title wrap-anywhere text-text-1">{preview.groupName}</h2>
+                <p className="text-label wrap-anywhere text-text-2">{copy.group.createdBy(preview.createdByName)}</p>
+              </div>
+            </div>
+            {preview.description && <p className="text-body wrap-anywhere text-text-2">{preview.description}</p>}
+            <ul className="flex flex-col gap-2 border-t border-border pt-4 text-label text-text-2">
+              <li className="flex items-center gap-2">
+                <Icon icon="members" className="shrink-0" />
                 <span className="tabular">{copy.members.count(preview.memberCount)}</span>
               </li>
-              <li className="pl-7">{copy.group.createdBy(preview.createdByName)}</li>
               {preview.expiresAt && (
                 <li className="flex items-center gap-2">
                   <Icon icon="closing" className="shrink-0" />
@@ -265,7 +290,10 @@ function InvitePreviewScreen({
           </Card>
 
           {alreadyMember ? (
-            <Notice tone="info" icon="verified" title={copy.join.alreadyMember} />
+            <p role="status" className="flex items-start gap-2 text-body text-text-1">
+              <Icon icon="verified" className="mt-0.5 shrink-0 text-success" />
+              {copy.join.alreadyMember}
+            </p>
           ) : (
             <AnonymityBanner>{copy.anonymity.bannerJoin}</AnonymityBanner>
           )}
@@ -293,18 +321,20 @@ function InvitePreviewScreen({
             </form>
           )}
 
-          <div aria-live="polite" className="flex flex-col gap-3 empty:hidden">
-            {busy && <p className="text-label text-text-2">{busyLabel}</p>}
-            {failure === "cancelled" && <Notice tone="warning" title={copy.join.cancelled} />}
-            {failure === "unsupported" && <Notice tone="warning" title={copy.join.unsupported} />}
-            {failure === "no-passkey" && <Notice tone="warning" title={copy.signin.noPasskey} />}
-            {failure === "error" && <Notice tone="danger" title={copy.join.failed} />}
-          </div>
+          <p role="status" className="sr-only">
+            {busy && busyLabel}
+          </p>
+          {problem && <div className={SHOW_IN_SHELL_LG}>{problem}</div>}
 
           {primary(LG_PRIMARY)}
 
-          {!signedIn && !alreadyMember && (
-            <Button variant="ghost" onClick={switchMode} disabled={busy}>
+          {!signedIn && !alreadyMember && failure !== "unsupported" && (
+            <Button
+              variant="ghost"
+              icon={mode === "create" ? "passkey" : "createAccount"}
+              onClick={switchMode}
+              disabled={busy}
+            >
               {mode === "create" ? copy.signin.haveAccount : copy.signin.createAccount}
             </Button>
           )}
@@ -312,7 +342,10 @@ function InvitePreviewScreen({
 
         <FooterLinks />
       </Screen>
-      <PinnedFooter>{primary()}</PinnedFooter>
+      <PinnedFooter>
+        {problem}
+        {primary()}
+      </PinnedFooter>
     </>
   );
 }
@@ -333,7 +366,7 @@ function Joined({ groupId }: { groupId: string }) {
       <AppBar title={copy.join.title} />
       <Screen withFooter width="form">
         <div className={LG_CARD}>
-          <div role="status" className="flex animate-rise-in flex-col items-center gap-4 pt-6 text-center lg:pt-0">
+          <div role="status" className="flex animate-fade-in flex-col items-center gap-4 pt-6 text-center lg:pt-0">
             <Illustration name="verified" size={96} priority />
             <h2 ref={heading} tabIndex={-1} className="text-title text-text-1 outline-none">
               {copy.join.joined}
@@ -390,7 +423,7 @@ function AlertsAsk() {
         <Button variant="secondary" icon="alerts" onClick={turnOn} loading={busy} loadingLabel={copy.alerts.turnOn} className="sm:flex-1">
           {copy.alerts.turnOn}
         </Button>
-        <Button variant="ghost" onClick={notNow} disabled={busy} className="sm:flex-1">
+        <Button variant="ghost" icon="close" onClick={notNow} disabled={busy} className="sm:flex-1">
           {copy.alerts.notNow}
         </Button>
       </div>
@@ -400,7 +433,7 @@ function AlertsAsk() {
 
 function AlertsCard({ title, body, children }: { title: string; body?: string; children?: ReactNode }) {
   return (
-    <Card className="flex flex-col gap-4 lg:bg-surface-raised lg:shadow-none">
+    <Card className="flex flex-col gap-4 lg:rounded-none lg:border-0 lg:border-t lg:bg-transparent lg:px-0 lg:pt-6 lg:pb-0 lg:shadow-none">
       <div className="flex items-start gap-3">
         <Icon icon="alerts" className="mt-0.5 shrink-0 text-text-2" />
         <div className="flex flex-col gap-1">

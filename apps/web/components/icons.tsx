@@ -35,6 +35,33 @@ export const Icons = {
   leave: G.Leave,
   results: G.Results,
   external: G.External,
+  deposit: G.Deposit,
+  pay: G.Pay,
+  proposePayment: G.ProposePayment,
+  review: G.Review,
+  seal: G.Seal,
+  reveal: G.Reveal,
+  cancelVote: G.CancelVote,
+  /** A choice, and a thing that is done, share the ring with a tick. */
+  approve: G.Success,
+  reject: G.Reject,
+  settingsChange: G.SettingsChange,
+  wallet: G.Wallet,
+  disconnect: G.Disconnect,
+  switchAccount: G.SwitchAccount,
+  /** Going into a treasury is the same move as going into a group. */
+  open: G.Join,
+  edit: G.Edit,
+  undo: G.Undo,
+  download: G.Download,
+  upload: G.Upload,
+  menu: G.Menu,
+  spinner: G.Spinner,
+  sun: G.Sun,
+  moon: G.Moon,
+  system: G.System,
+  list: G.List,
+  rating: G.Rating,
   arrowLeft: G.ArrowLeft,
   arrowRight: G.ArrowRight,
   arrowUp: G.ArrowUp,
@@ -54,20 +81,20 @@ export const Icons = {
 
 export type IconName = keyof typeof Icons;
 
-export const ICON_STROKE = 1.75;
+export const ICON_STROKE = 1.5;
 export const ICON_SIZE = 20;
 export const APP_BAR_ICON_SIZE = 24;
 
 export interface IconProps extends GlyphProps {
   /** A name from `Icons`, or a glyph component. */
   icon: IconName | Glyph;
-  /** px. 20 default, 24 in the app bar, 16 in chips, 14 in pills. */
+  /** px. 20 default, 24 in the app bar, 16 in chips and small text. */
   size?: number;
   /** Accessible label. Omit for decorative icons (the default: aria-hidden). */
   label?: string;
 }
 
-/** Lihim line icon with defaults: 1.75 stroke, 20 px, currentColor, decorative unless labelled. */
+/** Lihim line icon with defaults: 1.5 stroke, 20 px, currentColor, decorative unless labelled. */
 export function Icon({ icon, size = ICON_SIZE, label, strokeWidth = ICON_STROKE, ...rest }: IconProps) {
   const Cmp = typeof icon === "string" ? Icons[icon] : icon;
   return (

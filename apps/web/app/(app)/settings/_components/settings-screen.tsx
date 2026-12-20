@@ -2,17 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { AppBar, Button, Icon, ListRow, Notice, Screen, Section, ShellHeader, Switch, TextField, ThemeSelect, notify } from "@/components";
+import { AppBar, Button, HIDE_IN_SHELL_LG, Icon, ListRow, Screen, Section, ShellHeader, Switch, TextField, ThemeSelect, notify } from "@/components";
+import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { disableAlerts, enableAlerts, useAlertsState } from "@/lib/alerts";
 import { DISPLAY_NAME_MAX, cleanDisplayName, displayNameError, signOut, updateDisplayName, useSession } from "@/lib/session";
 import { APP_HOME, LANDING } from "@/lib/routes";
-
-/** Same cap as L0's name field. */
+import { dropAllDrafts } from "../../_shell/drafts";
 
 /**
- * L10 — Settings (lihim-UIUX-SPEC.md §5; P1 sign-out, P2 alerts, P5 name, R12 theme, R16 who's
- * signed in). Compact: a list of sections. ≥ lg: app shell, one 560 column, sections as cards.
+ * L10 — Settings (lihim-UIUX-SPEC.md §5; P1 sign-out, P2 alerts, P5 name, R12 theme).
+ * Compact: a list of sections. ≥ lg: cards in two columns, so all of them fit on one screen.
  * Never anything about which polls you answered. No primary action, so no PinnedFooter.
  */
 export function SettingsScreen() {
@@ -21,10 +21,10 @@ export function SettingsScreen() {
 
   return (
     <>
-      <AppBar title={copy.settings.title} backHref={APP_HOME} />
+      <AppBar title={copy.settings.title} backHref={APP_HOME} backLabel={copy.home.title} />
       <Screen
-        width="form"
-        header={<ShellHeader title={copy.settings.title} context={name ? copy.settings.signedInAs(name) : undefined} />}
+        header={<ShellHeader back={{ href: APP_HOME, label: copy.home.title }} title={copy.settings.title} />}
+        className="lg:grid lg:grid-cols-2 lg:gap-6"
       >
         <SettingsSection title={copy.settings.nameTitle}>
           {/* Keyed by the saved name so the field resets if the session's name changes elsewhere. */}
@@ -39,12 +39,13 @@ export function SettingsScreen() {
           <ThemeSelect />
         </SettingsSection>
 
-        <SettingsSection title={copy.settings.privacyTitle}>
+        {/* At ≥ lg the sidebar has this link. */}
+        <SettingsSection title={copy.settings.privacyTitle} className={HIDE_IN_SHELL_LG}>
           <ListRow href="/privacy" title={copy.shell.privacy} leading={<Icon icon="anonymous" className="shrink-0 text-text-2" />} />
         </SettingsSection>
 
         <SettingsSection title={copy.settings.accountTitle}>
-          <AccountControl name={name} />
+          <AccountControl />
         </SettingsSection>
       </Screen>
     </>
@@ -52,11 +53,11 @@ export function SettingsScreen() {
 }
 
 /** Plain section on compact; a card at ≥ lg (spec: "sections as cards"). */
-function SettingsSection({ title, children }: { title: string; children: ReactNode }) {
+function SettingsSection({ title, className, children }: { title: string; className?: string; children: ReactNode }) {
   return (
     <Section
       title={title}
-      className="lg:rounded-lg lg:border lg:border-border lg:bg-surface lg:p-6 lg:shadow-raised"
+      className={cn("lg:rounded-lg lg:border lg:border-border lg:bg-surface lg:p-5 lg:shadow-raised", className)}
     >
       {children}
     </Section>
@@ -94,7 +95,8 @@ function NameForm({ saved }: { saved: string }) {
   return (
     <form noValidate onSubmit={onSubmit} className="flex flex-col gap-3">
       <TextField
-        label={copy.settings.nameLabel}
+        // The heading of the section shows the same words.
+        label={<span className="sr-only">{copy.settings.nameLabel}</span>}
         hint={copy.settings.nameHint}
         error={error}
         value={value}
@@ -131,7 +133,13 @@ function AlertsControl() {
   const [busy, setBusy] = useState(false);
 
   if (state === "unsupported") return <p className="text-body text-text-2">{copy.settings.alertsUnsupported}</p>;
-  if (state === "blocked") return <Notice tone="warning" title={copy.settings.alertsSwitch}>{copy.settings.alertsBlocked}</Notice>;
+  if (state === "blocked")
+    return (
+      <p className="flex items-start gap-2 text-body text-text-2">
+        <Icon icon="warning" className="mt-px shrink-0 text-warning" />
+        {copy.settings.alertsBlocked}
+      </p>
+    );
 
   const onChange = async (on: boolean) => {
     if (!on) {
@@ -161,8 +169,8 @@ function AlertsControl() {
   );
 }
 
-/** Account (P1, R16): who's signed in, "Sign out" (secondary) and what happens to the passkey. */
-function AccountControl({ name }: { name: string }) {
+/** Account (P1): "Sign out" (secondary) and what happens to the passkey. */
+function AccountControl() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
@@ -170,6 +178,7 @@ function AccountControl({ name }: { name: string }) {
     setBusy(true);
     try {
       await signOut();
+      dropAllDrafts();
       router.replace(LANDING);
     } catch {
       notify.error(copy.errors.generic);
@@ -179,8 +188,7 @@ function AccountControl({ name }: { name: string }) {
 
   return (
     <div className="flex flex-col gap-3">
-      {name && <p className="text-body text-text-1">{copy.settings.signedInAs(name)}</p>}
-      <Button icon="signOut" variant="secondary" onClick={onSignOut} loading={busy} loadingLabel={copy.settings.signingOut}>
+      <Button icon="signOut" variant="secondary" className="lg:w-auto lg:self-start" onClick={onSignOut} loading={busy} loadingLabel={copy.settings.signingOut}>
         {copy.settings.signOut}
       </Button>
       <p className="text-caption text-text-3">{copy.settings.signOutBody}</p>
