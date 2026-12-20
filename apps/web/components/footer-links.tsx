@@ -23,7 +23,6 @@ export function FooterLinks({ className }: FooterLinksProps) {
       <Link href={treasuryRoutes.start} className={row}>
         <Icon icon="treasury" className="shrink-0" />
         <span className="flex-1">{copy.shell.treasury}</span>
-        <span className="text-caption text-text-3">{copy.shell.treasuryNote}</span>
         <Icon icon="chevronRight" className="shrink-0 text-text-3" />
       </Link>
       <Link href="/settings" className={row}>

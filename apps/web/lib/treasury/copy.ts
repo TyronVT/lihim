@@ -15,7 +15,7 @@ export const treasuryCopy = {
   area: {
     title: "Treasury",
     description:
-      "Money that a group controls together. A treasury is not anonymous: its members, payments and revealed votes are public. It uses the Stellar test network, so this money is not real.",
+      "Money that a group controls together. A treasury is not anonymous: its members, payments and revealed votes are public.",
     testnet: "Test network",
     /** In the menu, for a visitor who has no groups here. */
     lihimHome: "Lihim home",
@@ -130,7 +130,7 @@ export const treasuryCopy = {
 
     unfundedShort: "Add test XLM",
     unfundedTitle: "This account is not on the test network yet",
-    unfundedBody: "An account must have XLM before it can send a transaction. Test XLM is free and has no value.",
+    unfundedBody: "An account must have XLM before it can send a transaction. Test XLM is free.",
     fund: "Add test XLM",
     funding: "Adding test XLM…",
     funded: "The account now has test XLM.",
@@ -138,7 +138,7 @@ export const treasuryCopy = {
   },
   start: {
     savedTitle: "Your treasuries",
-    description: "This money is not real. A treasury is not anonymous: its members, payments and revealed votes are public.",
+    description: "A treasury is not anonymous: its members, payments and revealed votes are public.",
     savedNote: "This list is only on this device, in this browser. Lihim does not receive it.",
     emptyTitle: "You have no treasuries in this list",
     emptyBody:
@@ -708,13 +708,12 @@ export const treasuryCopy = {
   /** Must agree with "Limits and trust assumptions" in packages/treasury/README.md. */
   limits: {
     title: "Limits of the treasury",
-    description: "Read this page before you use a treasury, even for a test.",
+    description: "Read this page before you use a treasury.",
     sections: [
       {
-        title: "Only for tests",
+        title: "The treasury has no audit",
         items: [
-          "The treasury uses Stellar Testnet and test tokens only. Do not use it with real funds.",
-          "The treasury is a prototype. It has tests, but it has no security review and no audit.",
+          "Its code has tests, but it has no security review and no audit.",
           "Testnet is reset from time to time. A reset erases every treasury.",
         ],
       },

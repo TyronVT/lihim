@@ -33,6 +33,8 @@ const row =
   "[&[aria-current]]:bg-surface [&[aria-current]]:text-text-1 [&[aria-current]]:before:absolute [&[aria-current]]:before:inset-y-2 " +
   "[&[aria-current]]:before:left-0 [&[aria-current]]:before:w-0.5 [&[aria-current]]:before:bg-accent";
 const item = cn(row, "min-h-11 text-label");
+/** An item of a section: it starts below the name of the section. */
+const subItem = cn(item, "pl-11");
 
 export interface SidebarProps {
   currentGroupId?: string | null;
@@ -94,7 +96,7 @@ export function Sidebar({ currentGroupId = null, groupsVersion = 0, wallet }: Si
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto border-b border-border px-3 pb-4">
-          <SidebarSection icon="poll" title={copy.shell.polls} note={copy.shell.pollsNote} {...section("polls")}>
+          <SidebarSection icon="poll" title={copy.shell.polls} {...section("polls")}>
             {session.status === "loading" || !desktop ? (
               <GroupsLoading />
             ) : session.status === "signed-in" ? (
@@ -106,23 +108,22 @@ export function Sidebar({ currentGroupId = null, groupsVersion = 0, wallet }: Si
                   version={groupsVersion}
                   inTreasury={area === "treasury"}
                 />
-                <Link href="/groups/new" className={item} aria-current={pathname === "/groups/new" ? "page" : undefined}>
+                <Link href="/groups/new" className={subItem} aria-current={pathname === "/groups/new" ? "page" : undefined}>
                   <Icon icon="createGroup" className="shrink-0" />
                   {copy.group.create}
                 </Link>
               </>
             ) : (
               // It goes to the groups and never back to a treasury, so that the server does not see the two together.
-              <Link href={signInHref(APP_HOME)} className={item}>
+              <Link href={signInHref(APP_HOME)} className={subItem}>
                 <Icon icon="passkey" className="shrink-0" />
                 {copy.shell.signIn}
               </Link>
             )}
           </SidebarSection>
 
-          <SidebarSection icon="treasury" title={copy.shell.treasury} note={copy.shell.treasuryNote} {...section("treasury")}>
-            <Link href={treasuryRoutes.start} className={item} aria-current={pathname === treasuryRoutes.start ? "page" : undefined}>
-              <Icon icon="list" className="shrink-0" />
+          <SidebarSection icon="treasury" title={copy.shell.treasury} {...section("treasury")}>
+            <Link href={treasuryRoutes.start} className={subItem} aria-current={pathname === treasuryRoutes.start ? "page" : undefined}>
               {treasuryCopy.start.savedTitle}
             </Link>
             <SidebarTreasuries pathname={pathname} />
@@ -170,7 +171,6 @@ export function Sidebar({ currentGroupId = null, groupsVersion = 0, wallet }: Si
 interface SidebarSectionProps {
   icon: IconName;
   title: string;
-  note: string;
   open: boolean;
   current: boolean;
   small: boolean;
@@ -178,7 +178,7 @@ interface SidebarSectionProps {
   children: ReactNode;
 }
 
-function SidebarSection({ icon, title, note, open, current, small, onPress, children }: SidebarSectionProps) {
+function SidebarSection({ icon, title, open, current, small, onPress, children }: SidebarSectionProps) {
   const id = useId();
   // Its content is read the first time that it opens.
   const [seen, setSeen] = useState(open);
@@ -193,13 +193,10 @@ function SidebarSection({ icon, title, note, open, current, small, onPress, chil
           aria-current={current ? "true" : undefined}
           title={small ? title : undefined}
           onClick={onPress}
-          className={cn(row, "min-h-13 w-full text-left text-text-1 in-data-[sidebar=small]:min-h-11")}
+          className={cn(row, "min-h-11 w-full text-left text-text-1")}
         >
           <Icon icon={icon} className="shrink-0" />
-          <span className={cn("flex min-w-0 flex-1 flex-col", words)}>
-            <span className="text-label font-semibold">{title}</span>{" "}
-            <span className="text-caption text-text-3">{note}</span>
-          </span>
+          <span className={cn("flex-1 text-label font-semibold", words)}>{title}</span>
           <Icon
             icon="chevronDown"
             size={16}
@@ -229,7 +226,7 @@ function SidebarSection({ icon, title, note, open, current, small, onPress, chil
   );
 }
 
-/** A group or a treasury: its name lines up with the name of the section. */
+/** A group or a treasury. */
 function Place({ href, current, exact, mono, prefetch, children }: { href: string; current: boolean; exact: boolean; mono?: boolean; prefetch?: false; children: ReactNode }) {
   return (
     <li>
@@ -238,7 +235,7 @@ function Place({ href, current, exact, mono, prefetch, children }: { href: strin
         prefetch={prefetch}
         // "page" on its home itself; "true" while on one of its child pages (members, a poll, a proposal…).
         aria-current={exact ? "page" : current ? "true" : undefined}
-        className={cn(item, "pl-11", mono && "font-mono text-mono")}
+        className={cn(subItem, mono && "font-mono text-mono")}
       >
         {children}
       </Link>
@@ -346,7 +343,7 @@ function SidebarTreasuries({ pathname }: { pathname: string }) {
           })}
         </ul>
       )}
-      <Link href={treasuryRoutes.create} className={item} aria-current={pathname === treasuryRoutes.create ? "page" : undefined}>
+      <Link href={treasuryRoutes.create} className={subItem} aria-current={pathname === treasuryRoutes.create ? "page" : undefined}>
         <Icon icon="plus" className="shrink-0" />
         {treasuryCopy.start.create}
       </Link>

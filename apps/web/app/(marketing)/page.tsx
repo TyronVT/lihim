@@ -201,8 +201,8 @@ function TopBar() {
           <a href="#stack" className={link}>
             {t.nav.technology}
           </a>
-          <Link href={treasuryRoutes.start} className={cn(link, "gap-2")}>
-            {copy.shell.treasury} <span className="text-caption text-text-3">{copy.shell.treasuryNote}</span>
+          <Link href={treasuryRoutes.start} className={link}>
+            {copy.shell.treasury}
           </Link>
           <InfoLink />
         </nav>
