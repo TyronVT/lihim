@@ -42,6 +42,8 @@ Theme: dark default; light via `prefers-color-scheme` or the user override (`<Th
 |---|---|---|---|
 | `AppBar` | `components/app-bar.tsx` | `title?, backHref?, backLabel?, onBack?, right?, settings?, wide?, keepOnDesktop?` | Sticky 56 px; title is the page `<h1>`, two lines at most. **Hidden at ≥ lg inside a shell** |
 | `BackButton` | `components/back-button.tsx` | `href, label?, onBack?` | 44 px arrow on the title row. Name = "Back to {label}". `onBack` runs in place of the link (the page before, or the step before). `AppBar`, `ShellHeader` and `PageHeader` render it for you |
+| `Link` | `components/link.tsx` | `href`, next/link props | Use it in place of `next/link` (lint checks this). From the press until the page is there, the link dims and a line runs at the top of the screen |
+| `useNavigate` | `components/link.tsx` | `navigate(href, { replace? })` | The same line for a move from code. In place of `router.push` and `router.replace`. `NavigationProvider` in the root layout draws the line |
 | `AppBarAction` | `components/app-bar.tsx` | `label, icon: IconName \| Glyph, onClick? \| href?` | 48 px icon button for `right` |
 | `Screen` | `components/screen.tsx` | `wide?, width?: "page" \| "form" \| "reading" \| "full", withFooter?, header?, rail?, railPlacement?, railFrom?, railLabel?, …main attrs` | `<main id="main">` (with the header band in it) 480 → 560 (md) → 720/560/640/1200 (lg); `wide` 720 → 960 (lg). `full` + `rail` = two columns from lg, rail 360. See desktop section |
 | `Section` | `components/screen.tsx` | `title?, action?, children` | Heading + 12 px stacked children |
@@ -185,8 +187,8 @@ shell **at ≥ lg**, `AppBar`, `PinnedFooter` and `FooterLinks` hide themselves 
 Screen's `header` band (`ShellHeader`) appears (`SHOW_IN_SHELL_LG`). Outside a shell (`/dev`, not-found)
 nothing changes. Nothing is rendered twice in the accessibility tree: the hidden copy is `display: none`.
 
-**Auth gate (P1).** `app/(app)/_shell/app-gate.tsx`: while the session loads, gated routes render nothing
-(an sr-only "Loading…"); signed out → `router.replace("/signin?next=<path+query>")`; `/privacy` renders in
+**Auth gate (P1).** `app/(app)/_shell/app-gate.tsx`: while the session loads, gated routes show only a
+spinner with "Loading…" (no sidebar, no data); signed out → `router.replace("/signin?next=<path+query>")`; `/privacy` renders in
 the FocusedShell when signed out and the AppShell when signed in. `(public)` routes are never gated.
 
 ### The pattern every screen follows

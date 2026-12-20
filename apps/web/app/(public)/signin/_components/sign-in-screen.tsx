@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import {
   AppBar,
@@ -13,6 +12,7 @@ import {
   Screen,
   TextField,
 } from "@/components";
+import { useNavigate } from "@/components/link";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { PasskeyCancelledError, PasskeyNotFoundError, PasskeyUnsupportedError } from "@/lib/data";
@@ -54,7 +54,7 @@ function nextLine(next: string | null): string | null {
  * A signed-in visitor is sent on to ?next= (or APP_HOME, /groups).
  */
 export function SignInScreen() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const session = useSession();
   const next = useNextParam();
   const [mode, setMode] = useState<Mode>("signin");
@@ -68,8 +68,8 @@ export function SignInScreen() {
 
   const signedIn = session.status === "signed-in";
   useEffect(() => {
-    if (signedIn) router.replace(safeNextPath(next));
-  }, [signedIn, next, router]);
+    if (signedIn) navigate(safeNextPath(next), { replace: true });
+  }, [signedIn, next, navigate]);
 
   // Move focus with the step change (not on first render): the name field, or back to the button.
   useEffect(() => {

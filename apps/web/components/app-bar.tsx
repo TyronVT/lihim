@@ -1,10 +1,10 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { copy } from "@/lib/copy";
 import { cn } from "@/lib/cn";
 import { BackButton } from "./back-button";
 import type { Glyph } from "./glyphs";
 import { APP_BAR_ICON_SIZE, Icon, type IconName } from "./icons";
+import { Link } from "./link";
 import { HIDE_IN_SHELL_LG } from "./shell-classes";
 
 export interface AppBarProps {

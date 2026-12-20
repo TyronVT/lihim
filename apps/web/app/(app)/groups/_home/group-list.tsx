@@ -1,17 +1,18 @@
 "use client";
 
-import Link from "next/link";
 import { AddCard, Button, EmptyState, ListRow, Notice, SkeletonList } from "@/components";
+import { Link } from "@/components/link";
 import { copy } from "@/lib/copy";
 import { repo, type GroupSummary } from "@/lib/data";
 import { useQuery } from "@/lib/data/hooks";
+import { SKELETON_NOW } from "@/lib/skeleton-now";
 import { Meta } from "../../_shell/meta";
 
 /** Home (compact/medium): the viewer's groups and "Create group" after the last one, or the empty state. */
 export function GroupList() {
   const groups = useQuery(() => repo.listMyGroups(), []);
 
-  if (groups.status === "loading") return <SkeletonList count={3} />;
+  if (groups.status === "loading") return <SkeletonList count={3} className={SKELETON_NOW} />;
   if (groups.status === "error")
     return (
       <Notice

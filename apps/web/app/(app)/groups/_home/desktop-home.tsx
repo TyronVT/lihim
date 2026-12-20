@@ -1,13 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Button, Notice, SkeletonList } from "@/components";
+import { useNavigate } from "@/components/link";
 import { copy } from "@/lib/copy";
 import { repo } from "@/lib/data";
 import { useQuery } from "@/lib/data/hooks";
 import { lastGroupId } from "@/lib/last-group";
 import { MEDIA, useMediaQuery } from "@/lib/media";
+import { SKELETON_NOW } from "@/lib/skeleton-now";
 import { NoGroups } from "./group-list";
 
 /**
@@ -17,7 +18,7 @@ import { NoGroups } from "./group-list";
  */
 export function DesktopHome() {
   const desktop = useMediaQuery(MEDIA.lg);
-  const router = useRouter();
+  const navigate = useNavigate();
   const groups = useQuery(() => (desktop ? repo.listMyGroups() : Promise.resolve(null)), [desktop]);
   const list = groups.status === "success" ? groups.data : null;
 
@@ -25,8 +26,8 @@ export function DesktopHome() {
     if (!list || list.length === 0) return;
     const last = lastGroupId();
     const target = list.find((g) => g.id === last) ?? list[0]!;
-    router.replace(`/g/${encodeURIComponent(target.id)}`);
-  }, [list, router]);
+    navigate(`/g/${encodeURIComponent(target.id)}`, { replace: true });
+  }, [list, navigate]);
 
   if (!desktop) return null;
   return (
@@ -45,7 +46,7 @@ export function DesktopHome() {
       ) : list && list.length === 0 ? (
         <NoGroups />
       ) : (
-        <SkeletonList count={3} />
+        <SkeletonList count={3} className={SKELETON_NOW} />
       )}
     </div>
   );

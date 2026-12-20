@@ -1,10 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Notice, Panel, Skeleton } from "@/components";
-import { copy as shared } from "@/lib/copy";
-import { cn } from "@/lib/cn";
 import { useQuery } from "@/lib/data/hooks";
+import { SKELETON_NOW } from "@/lib/skeleton-now";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { errorMessage } from "@/lib/treasury/errors";
 import { loadMemberVotes, loadProposal, parseProposalId, stepEnds, type MemberVotes } from "@/lib/treasury/proposals";
@@ -14,7 +13,6 @@ import { useTreasury } from "@/lib/treasury/treasury-context";
 import { useWallet } from "@/lib/treasury/wallet";
 import { TreasuryError, type ProposalState } from "@lihim/treasury";
 import { useReloadOn } from "../../_components/use-reload-on";
-import { SKELETON_NOW, useSkeletonClass } from "../../_components/use-skeleton-class";
 import { LoadFailed } from "../../../_components/load-failed";
 import { RefreshButton } from "../../../_components/refresh-button";
 import { TreasuryScreen } from "../../../_components/treasury-screen";
@@ -22,6 +20,7 @@ import { ActionArea } from "./action-area";
 import { Fact, Facts } from "./facts";
 import { MemoCheck } from "./memo-check";
 import { ProposalContent } from "./proposal-content";
+import { ProposalLayout, ProposalLoading } from "./proposal-layout";
 import { ProposalSteps } from "./proposal-steps";
 import { ProposalVotes } from "./proposal-votes";
 import { useMemoCheck } from "./use-memo-check";
@@ -55,7 +54,6 @@ function OneProposal({ id }: { id: bigint }) {
   const title = copy.title(String(id));
   const [reading, setReading] = useState(false);
   const last = useRef<Loaded | null>(null);
-  const skeleton = useSkeletonClass();
   const now = useLedgerNow(); // here, so that it is read at the same time as the proposal
 
   const query = useQuery(async (): Promise<Loaded> => {
@@ -83,22 +81,7 @@ function OneProposal({ id }: { id: bigint }) {
   useEffect(() => reloadTreasury(), [reloadTreasury]);
   useReloadOn(status.members.join(), reload);
 
-  if (query.status === "loading") {
-    return (
-      <TreasuryScreen title={title} back={back} width="full">
-        <p role="status" className="sr-only">
-          {shared.common.loading}
-        </p>
-        <Layout
-          className={skeleton}
-          content={<Skeleton className="h-60" />}
-          action={<Skeleton className="h-56" />}
-          votes={<Skeleton className="h-60" />}
-          steps={<Skeleton className="h-72" />}
-        />
-      </TreasuryScreen>
-    );
-  }
+  if (query.status === "loading") return <ProposalLoading contractId={contractId} title={title} />;
   if (query.status === "error") {
     if (query.error instanceof TreasuryError && query.error.code === PROPOSAL_NOT_FOUND) {
       // It can also be a new one that this RPC node does not have yet.
@@ -130,40 +113,6 @@ function OneProposal({ id }: { id: bigint }) {
   );
 }
 
-/**
- * On a desktop, what you can do and the votes stay in view in the right column. On a phone the
- * votes come after the steps. The DOM order is for a screen reader: content, action, votes, rest.
- */
-function Layout({
-  content,
-  action,
-  votes,
-  steps,
-  rest,
-  className,
-}: {
-  content: ReactNode;
-  action: ReactNode;
-  votes: ReactNode;
-  steps: ReactNode;
-  rest?: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={cn("flex flex-col gap-section lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_1fr] lg:items-start", className)}>
-      {content}
-      <div className="flex flex-col gap-section max-lg:contents lg:sticky lg:top-(--rail-top,32px) lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        {action}
-        <div className="max-lg:order-2">{votes}</div>
-      </div>
-      <div className="flex flex-col gap-section max-lg:contents">
-        <div className="max-lg:order-1">{steps}</div>
-        {rest && <div className="flex flex-col gap-section max-lg:order-3">{rest}</div>}
-      </div>
-    </div>
-  );
-}
-
 function ProposalBody({
   proposal,
   votes,
@@ -187,7 +136,7 @@ function ProposalBody({
   const own = votes.find(({ member }) => member === address);
 
   return (
-    <Layout
+    <ProposalLayout
       content={<ProposalContent proposal={proposal} address={address} />}
       action={
         now === null ? (

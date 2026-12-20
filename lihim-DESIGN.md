@@ -324,7 +324,10 @@ Calm and short. Nothing bounces.
   closes it. A flick leaves at the speed of the finger (80 to 320 ms). The finger can catch
   a sheet that moves, and pull a closing sheet open again. While work runs it only gives a
   little.
-- A spinner or a skeleton waits 300 ms and then stays for at least 450 ms. Quick work shows
+- A press that opens a page answers at once, with no wait: the link dims and a line (3 px,
+  `--accent`) starts at the top of the screen, until the page is there. The page opens with its
+  skeleton and does not wait for its data (`loading.tsx`).
+- Any other spinner or skeleton waits 300 ms and then stays for at least 450 ms. Quick work shows
   none.
 - A menu that opens with a key has no motion. Screens do not slide in: only content that
   comes after a skeleton fades in.

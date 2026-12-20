@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import Link from "next/link";
 import { formatAmount, send } from "@lihim/treasury";
 import { Amount, Button } from "@/components";
+import { Link } from "@/components/link";
 import { openTreasury } from "@/lib/treasury/client";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { balanceAfter, executeErrorMessage, isOverCap, paymentIssues, wasAlreadyExecuted, type PaymentIssue } from "@/lib/treasury/execute";

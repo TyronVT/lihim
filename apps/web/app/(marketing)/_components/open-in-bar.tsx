@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components";
+import { Link } from "@/components/link";
 import { cn } from "@/lib/cn";
 import { APP_HOME } from "@/lib/routes";
 import { landingCopy as t } from "./copy";

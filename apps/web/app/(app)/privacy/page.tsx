@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Card, HIDE_IN_SHELL_LG, Icon, Panel, Screen, Section, SmallGroupWarning } from "@/components";
+import { Link } from "@/components/link";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { treasuryRoutes } from "@/lib/treasury/routes";

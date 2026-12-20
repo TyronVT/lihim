@@ -5,14 +5,17 @@ import { useSelectedLayoutSegment } from "next/navigation";
 import { Skeleton } from "@/components";
 import { copy } from "@/lib/copy";
 import { truncateMiddle } from "@/lib/format";
+import { SKELETON_NOW } from "@/lib/skeleton-now";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { NotTreasuryError, errorMessage } from "@/lib/treasury/errors";
+import { parseProposalId } from "@/lib/treasury/proposals";
 import { treasuryRoutes } from "@/lib/treasury/routes";
 import { saveTreasury } from "@/lib/treasury/saved";
 import { TreasuryProvider } from "@/lib/treasury/treasury-context";
 import { LoadFailed } from "../../_components/load-failed";
 import { RefreshButton } from "../../_components/refresh-button";
 import { TreasuryScreen } from "../../_components/treasury-screen";
+import { ProposalLoading } from "../[proposalId]/_components/proposal-layout";
 import { useHomeTitle } from "./use-home-title";
 
 const START = { href: treasuryRoutes.start, label: treasuryCopy.start.savedTitle };
@@ -23,33 +26,44 @@ function Remember({ contractId }: { contractId: string }) {
   return null;
 }
 
-/** The shape of the page that comes. The home page is the only one with two columns from the start. */
-function Loading({ contractId }: { contractId: string }) {
-  const home = useSelectedLayoutSegment() === null;
-  const title = useHomeTitle(contractId);
+const FORMS: Record<string, string> = {
+  deposit: treasuryCopy.deposit.title,
+  propose: treasuryCopy.payment.title,
+  "propose-settings": treasuryCopy.proposeSettings.title,
+};
+
+/** The shape of the page that comes: from loading.tsx, and while the treasury is read. */
+export function TreasuryLoading({ contractId }: { contractId: string }) {
+  const page = useSelectedLayoutSegment();
+  const homeTitle = useHomeTitle(contractId);
+  const { title, unknownTitle, back } = treasuryCopy.proposal;
+  if (page !== null && parseProposalId(page) !== null) return <ProposalLoading contractId={contractId} title={title(page)} />;
+  const home = page === null;
   return (
-    <TreasuryScreen
-      title={title}
-      back={START}
-      action={home && <RefreshButton onClick={() => {}} loading />} // so that the title keeps its width
-      width={home ? "full" : "form"}
-      rail={
-        home && (
-          <>
-            <Skeleton className="h-44 rounded-lg" />
-            <Skeleton className="h-48 rounded-lg" />
-            <Skeleton className="h-80 rounded-lg" />
-          </>
-        )
-      }
-    >
-      <p role="status" className="sr-only">
-        {copy.common.loading}
-      </p>
-      <Skeleton className="h-44 rounded-lg" />
-      <Skeleton className="h-17 rounded-lg" />
-      <Skeleton className="h-48 rounded-lg" />
-    </TreasuryScreen>
+    <div className={SKELETON_NOW}>
+      <TreasuryScreen
+        title={home ? homeTitle : (FORMS[page] ?? unknownTitle)}
+        back={home ? START : { href: treasuryRoutes.home(contractId), label: back }}
+        action={(home || page === "deposit") && <RefreshButton onClick={() => {}} loading />} // so that the title keeps its width
+        width={home || page === "propose-settings" ? "full" : "form"}
+        rail={
+          home && (
+            <>
+              <Skeleton className="h-44 rounded-lg" />
+              <Skeleton className="h-48 rounded-lg" />
+              <Skeleton className="h-80 rounded-lg" />
+            </>
+          )
+        }
+      >
+        <p role="status" className="sr-only">
+          {copy.common.loading}
+        </p>
+        <Skeleton className="h-44 rounded-lg" />
+        <Skeleton className="h-17 rounded-lg" />
+        <Skeleton className="h-48 rounded-lg" />
+      </TreasuryScreen>
+    </div>
   );
 }
 
@@ -83,7 +97,7 @@ export function TreasuryGate({ contractId, children }: { contractId: string; chi
   return (
     <TreasuryProvider
       contractId={contractId}
-      loading={<Loading contractId={contractId} />}
+      loading={<TreasuryLoading contractId={contractId} />}
       failed={(error, reload) => <Failed contractId={contractId} error={error} reload={reload} />}
     >
       <Remember contractId={contractId} />

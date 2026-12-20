@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import type { MouseEvent } from "react";
 import { copy } from "@/lib/copy";
 import { cn } from "@/lib/cn";
 import { APP_BAR_ICON_SIZE, Icon } from "./icons";
+import { Link } from "./link";
 
 export interface BackButtonProps {
   href: string;

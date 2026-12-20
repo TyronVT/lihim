@@ -1,9 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { formatAmount } from "@lihim/treasury";
 import { Amount, Button, Card, Notice, Panel } from "@/components";
+import { Link } from "@/components/link";
 import { formatWhen } from "@/lib/format";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { describeSettings } from "@/lib/treasury/describe";

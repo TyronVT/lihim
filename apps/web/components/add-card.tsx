@@ -1,8 +1,8 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import type { Glyph } from "./glyphs";
 import { Icon, type IconName } from "./icons";
+import { Link } from "./link";
 
 export interface AddCardProps {
   /** "New group", "Add a member". */

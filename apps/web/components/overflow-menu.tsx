@@ -1,12 +1,12 @@
 "use client";
 
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import Link from "next/link";
 import { useRef } from "react";
 import { copy } from "@/lib/copy";
 import { cn } from "@/lib/cn";
 import type { Glyph } from "./glyphs";
 import { Icon, type IconName } from "./icons";
+import { Link } from "./link";
 import { MENU_ITEM, MENU_PANEL, useMenuOpen } from "./use-menu-open";
 
 interface ItemBase {

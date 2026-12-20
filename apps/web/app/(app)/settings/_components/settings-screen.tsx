@@ -1,8 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { AppBar, Button, HIDE_IN_SHELL_LG, Icon, ListRow, Screen, Section, ShellHeader, Switch, TextField, ThemeSelect, notify } from "@/components";
+import { useNavigate } from "@/components/link";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { disableAlerts, enableAlerts, useAlertsState } from "@/lib/alerts";
@@ -171,7 +171,7 @@ function AlertsControl() {
 
 /** Account (P1): "Sign out" (secondary) and what happens to the passkey. */
 function AccountControl() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
 
   const onSignOut = async () => {
@@ -179,7 +179,7 @@ function AccountControl() {
     try {
       await signOut();
       dropAllDrafts();
-      router.replace(LANDING);
+      navigate(LANDING, { replace: true });
     } catch {
       notify.error(copy.errors.generic);
       setBusy(false);

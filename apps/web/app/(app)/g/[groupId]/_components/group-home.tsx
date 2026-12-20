@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   AppBar,
@@ -25,6 +23,7 @@ import {
   notify,
   useShell,
 } from "@/components";
+import { Link, useNavigate } from "@/components/link";
 import { hasAnswered } from "@/lib/answered";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
@@ -33,11 +32,12 @@ import { useQuery } from "@/lib/data/hooks";
 import { forgetLastGroup } from "@/lib/last-group";
 import { pollDisplayStatus } from "@/lib/poll";
 import { APP_HOME } from "@/lib/routes";
+import { SKELETON_NOW } from "@/lib/skeleton-now";
 import { StaleLine, useLiveQuery } from "../../../_shell/live-query";
 import { ClosingTime, Meta } from "../../../_shell/meta";
 import { GroupSwitcher } from "./group-switcher";
 import { InviteSheet } from "./invite-sheet";
-import { GroupError, GroupNotFound } from "./states";
+import { GroupError, GroupLoading, GroupNotFound } from "./states";
 
 /** Re-read the poll list this often while a poll is still opening (P6; the tx usually lands in seconds). */
 const OPENING_POLL_MS = 5_000;
@@ -53,7 +53,8 @@ const groupHref = (id: string) => `/g/${encodeURIComponent(id)}`;
  */
 export function GroupHome({ groupId }: { groupId: string }) {
   const group = useQuery(() => repo.getGroup(groupId), [groupId]);
-  const data = group.status === "success" ? group.data : null;
+  if (group.status === "loading") return <GroupLoading />;
+  const { data } = group;
 
   return (
     <>
@@ -66,10 +67,8 @@ export function GroupHome({ groupId }: { groupId: string }) {
       {data ? (
         <HubScreen group={data} />
       ) : (
-        <Screen width={group.status === "loading" ? "full" : "page"} header={<ShellHeader title={copy.hub.title} />}>
-          {group.status === "loading" ? (
-            <SkeletonList count={3} />
-          ) : group.status === "error" ? (
+        <Screen header={<ShellHeader title={copy.hub.title} />}>
+          {group.status === "error" ? (
             <GroupError error={group.error} groupId={groupId} onRetry={group.reload} />
           ) : (
             // getGroup resolves null for "not found" and "not a member" alike — one state for both.
@@ -150,7 +149,7 @@ function HubScreen({ group }: { group: Group }) {
         railLabel={copy.hub.overviewLabel}
       >
         {polls.status === "loading" ? (
-          <SkeletonList count={3} />
+          <SkeletonList count={3} className={SKELETON_NOW} />
         ) : polls.status === "error" ? (
           <Notice
             tone="danger"
@@ -425,7 +424,7 @@ function OpeningRow({ poll, onChanged }: { poll: Poll; onChanged: () => void }) 
  * counted and anonymous, so the copy promises nothing more. Rejoining needs a new invite.
  */
 function LeaveGroupSheet({ group, open, onOpenChange }: { group: Group; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const router = useRouter();
+  const navigate = useNavigate();
   const { refreshGroups } = useShell();
   const [failed, setFailed] = useState(false);
 
@@ -439,7 +438,7 @@ function LeaveGroupSheet({ group, open, onOpenChange }: { group: Group; open: bo
     notify.success(copy.leaveGroup.left(group.name));
     forgetLastGroup(group.id);
     refreshGroups();
-    router.replace(APP_HOME);
+    navigate(APP_HOME, { replace: true });
   };
 
   return (

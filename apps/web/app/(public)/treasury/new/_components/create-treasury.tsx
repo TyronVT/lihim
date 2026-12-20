@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
 import { LihimTreasury, type ConfigChange } from "@lihim/treasury";
 import { Button, Icon, Section, SummaryList, notify } from "@/components";
+import { useNavigate } from "@/components/link";
 import { NETWORK, WASM_HASH, explorerUrl, type Token } from "@/lib/treasury/client";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { describeSettings } from "@/lib/treasury/describe";
@@ -25,14 +25,14 @@ const t = treasuryCopy.create;
 
 /** Form, then review. What was typed stays until the treasury exists; then its own page opens. */
 export function CreateTreasury() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const { status, address, signer } = useWallet();
   const [input, setInput, clearInput] = useDraft("create", NEW_TREASURY);
   // Also for a result that comes after a reload of this page.
   const open = (contractId: string) => {
     saveTreasury(contractId); // here too, so that a failed first read does not lose the ID
     notify.success(t.done);
-    router.replace(treasuryRoutes.home(contractId));
+    navigate(treasuryRoutes.home(contractId), { replace: true });
     clearInput();
   };
   const tx = useTx("create", (returned) => open(String(returned)));

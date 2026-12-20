@@ -1,9 +1,9 @@
 "use client";
 
 import { useRef, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
 import { formatAmount } from "@lihim/treasury";
 import { AddCard, Amount, Button, ConfirmSheet, EmptyState, Icon, ListRow, OverflowMenu, SkeletonList, TextField, notify } from "@/components";
+import { Link } from "@/components/link";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { useQuery } from "@/lib/data/hooks";

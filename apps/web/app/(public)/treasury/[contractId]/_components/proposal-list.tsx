@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import type { ProposalState } from "@lihim/treasury";
 import { Button, EmptyState, Icon, ListRow, Notice, Section, SkeletonList, type IconName } from "@/components";
+import { Link } from "@/components/link";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
+import { SKELETON_NOW } from "@/lib/skeleton-now";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { describeProposal } from "@/lib/treasury/describe";
 import { errorMessage } from "@/lib/treasury/errors";
@@ -18,7 +19,6 @@ import { Meta, MetaMark } from "../../_components/meta";
 import { useKeptQuery } from "./use-kept-query";
 import { useReloadOn } from "./use-reload-on";
 import { useShown } from "./use-shown";
-import { useSkeletonClass } from "./use-skeleton-class";
 
 const c = treasuryCopy.home;
 const { phases, changePhases } = treasuryCopy.proposal;
@@ -106,7 +106,6 @@ export function TaskList({ tasks, now }: { tasks: Task[]; now: bigint | null }) 
 export function ProposalList({ proposals, now, isMember }: { proposals: ReturnType<typeof useProposals>; now: bigint | null; isMember: boolean }) {
   const { contractId, status, stale } = useTreasury();
   const { tasks, others, limit, setLimit, read, reload } = proposals;
-  const skeleton = useSkeletonClass();
   const count = status.proposalCount;
   const rows = others.slice(0, limit);
   const hasMore = others.length > limit || count > BigInt(read);
@@ -130,7 +129,7 @@ export function ProposalList({ proposals, now, isMember }: { proposals: ReturnTy
         </Notice>
       )}
       {proposals.status === "loading" ? (
-        <SkeletonList count={Math.min(3, Number(count))} className={skeleton} />
+        <SkeletonList count={Math.min(3, Number(count))} className={SKELETON_NOW} />
       ) : proposals.status === "error" ? null : count === 0n ? (
         <EmptyState
           title={c.proposalsEmptyTitle}

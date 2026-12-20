@@ -1,6 +1,6 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { Button, Notice, type IconName } from "@/components";
+import { Link } from "@/components/link";
 import { copy } from "@/lib/copy";
 import { TreasuryScreen, type TreasuryScreenProps } from "./treasury-screen";
 
