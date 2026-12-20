@@ -4,6 +4,7 @@ import { Card, Section } from "@/components";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { describeSettings } from "@/lib/treasury/describe";
 import { stepEnds } from "@/lib/treasury/proposals";
+import { settingsDiff } from "@/lib/treasury/settings-diff";
 import { useTreasury } from "@/lib/treasury/treasury-context";
 import { formatAmount, type ConfigChange, type ProposalState } from "@lihim/treasury";
 import { Address } from "../../../_components/address";
@@ -49,16 +50,9 @@ export function ProposalContent({ proposal, address }: { proposal: ProposalState
 function SettingsChange({ change, proposal, address }: { change: ConfigChange; proposal: ProposalState; address: string | null }) {
   const { status, token } = useTreasury();
   const open = stepEnds(proposal) !== null;
-  const today = describeSettings(status.config, status.members.length, token.code);
-  const settings = describeSettings(change.config, change.members.length, token.code)
-    .map((row, i) => ({ ...row, old: today[i]!.value }))
-    .filter((row) => !open || row.value !== row.old);
-  const members = open
-    ? [
-        ...change.members.filter((m) => !status.members.includes(m)).map((m) => ({ member: m, what: copy.change.added })),
-        ...status.members.filter((m) => !change.members.includes(m)).map((m) => ({ member: m, what: copy.change.removed })),
-      ]
-    : change.members.map((m) => ({ member: m, what: null }));
+  const diff = settingsDiff(status, change, token.code);
+  const settings = open ? diff.settings : describeSettings(change.config, change.members.length, token.code);
+  const members = open ? diff.members : change.members.map((member) => ({ member }));
   const nothing = settings.length === 0 && members.length === 0;
 
   return (
@@ -72,17 +66,35 @@ function SettingsChange({ change, proposal, address }: { change: ConfigChange; p
               ? copy.change.nothing
               : copy.change.open}
       </p>
+      <SettingsList settings={settings} members={members} address={address} />
+      {open && !nothing && <p className="text-label text-text-2">{copy.change.rest}</p>}
+    </div>
+  );
+}
+
+/** Settings with their old values, and members with what happens to them, if those are given. */
+export function SettingsList({
+  settings,
+  members,
+  address,
+}: {
+  settings: { key: string; label: string; old?: string; value: string }[];
+  members: { member: string; change?: "added" | "removed" }[];
+  address: string | null;
+}) {
+  return (
+    <>
       {settings.length > 0 && (
         <Facts>
           {settings.map(({ key, label, old, value }) => (
             <Fact key={key} label={label}>
-              {open && (
+              {old && (
                 <span className="block text-label text-text-2">
                   {copy.change.now}: {old}
                 </span>
               )}
               <span className="block font-medium">
-                {open && `${copy.change.next}: `}
+                {old && `${copy.change.next}: `}
                 {value}
               </span>
             </Fact>
@@ -93,16 +105,15 @@ function SettingsChange({ change, proposal, address }: { change: ConfigChange; p
         <div className="flex flex-col gap-1">
           <p className="text-label text-text-2">{copy.change.members}</p>
           <ul>
-            {members.map(({ member, what }) => (
+            {members.map(({ member, change }) => (
               <li key={member} className="flex flex-wrap items-center justify-between gap-x-4">
                 <Address value={member} you={member === address} />
-                {what && <span className="text-label text-text-1">{what}</span>}
+                {change && <span className="text-label text-text-1">{copy.change[change]}</span>}
               </li>
             ))}
           </ul>
         </div>
       )}
-      {open && !nothing && <p className="text-label text-text-2">{copy.change.rest}</p>}
-    </div>
+    </>
   );
 }
