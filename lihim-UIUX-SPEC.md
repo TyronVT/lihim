@@ -192,6 +192,12 @@ signed in, "Sign in" becomes "Your groups".
 bar. The footer rows, sidebar items and top bar links "Who can see what" in this document are gone. The
 anonymity line on a poll still opens L8.
 
+**Changed on 2026-12-20, replaces the sidebar in §3:** one sidebar for both products, with a section for
+each that opens and closes: "Polls" (Anonymous) and "Treasury" (Not anonymous). `/treasury/**` now has the
+App shell on desktop, also when signed out, and no top bar. Its wallet and "Test network" are at the
+bottom of the sidebar. The menu button makes the sidebar as narrow as its icons. On a phone nothing changes.
+A treasury page does not ask for the groups of the user until the user opens "Polls" there.
+
 "→ L0, then back": redirect to `/signin?next=<path>` and return after sign-in.
 Push notification URLs (`/p/…`, `/g/…`, decision D6) go through the same rule.
 

@@ -29,7 +29,7 @@ Visual QA for everything below: **`/dev/components`** (`npm run dev`, then open 
 | Type | `text-number` 48/52 (with `Amount`) · `text-display` 28/34 (32/38 ≥ 768) · `text-title` 28/34 → 24/30 · `text-heading` 20/26 → 18/24 · `text-button` 17/22 → 15/20 · `text-body` 16/24 → 15/22 · `text-label` 14/20 · `text-caption` 13/18 · `text-mono` 13/18 (+ `font-mono`). The second value is from lg. In `rem`. · `tabular` for every count/percent |
 | Radius | `rounded-xs` 4 (bars, tiny parts) · `rounded-sm` 6 (inputs, chips, small controls) · `rounded-md` / `rounded-lg` 8 (buttons, option rows / cards, sheets) · `rounded-full` only for dots, radio marks, the switch, step marks |
 | Spacing | 4 px base (`p-1`=4 … `p-14`=56) · `px-gutter` 20 · `px-gutter-safe` (the same, clear of a notch) · `p-card` 16 · `gap-card-gap` 12 · `gap-section` 24 → 32 from lg |
-| Width | `max-w-app` 480 · `max-w-form` 560 · `max-w-reading` 640 · `max-w-wide` 720 · `max-w-record` 960 · `max-w-desk` 1200 · `w-sidebar` 264 · `w-rail` 320 |
+| Width | `max-w-app` 480 · `max-w-form` 560 · `max-w-reading` 640 · `max-w-wide` 720 · `max-w-record` 960 · `max-w-desk` 1200 · `w-sidebar` 264 · `w-sidebar-small` 69 · `w-rail` 320 |
 | Elevation | `shadow-raised` (dark: lit top edge; light: soft shadow) |
 | Motion | `pressable` (buttons, chips: 97 % + dim) · `pressable-row` (rows, links: dim) · `duration-press` 80 · `duration-fast` 120 · `duration-exit` 140 · `duration-appear` 180 · `duration-move` 400 · `ease-appear` `ease-exit` `ease-move` `ease-glide` · `animate-fade-in` (content after a skeleton) `animate-spinner` `animate-progress-indeterminate`. `pressable*` sets the whole transition: do not add `transition-colors`. |
 | Layout helpers | `pb-footer` (clears a PinnedFooter, real height) · `pb-safe` · `--footer-height` (set while a PinnedFooter shows) |
@@ -181,7 +181,7 @@ classes); `useMediaQuery` is only for behaviour (what to fetch, where a toast go
 
 | Shell | Mounted by | ≥ lg | Below lg |
 |---|---|---|---|
-| `AppShell` | `app/(app)/layout.tsx` → `_shell/app-gate.tsx` when signed in | Fixed 264 px `Sidebar` (`<nav>`), page beside it; the window scrolls the page | Nothing extra |
+| `AppShell` | `app/(app)/layout.tsx` → `_shell/app-gate.tsx` when signed in; `app/(public)/treasury/layout.tsx` for everyone | Fixed `Sidebar`, 264 px or 69 px with only the icons, page beside it; the window scrolls the page | Nothing extra (the treasury has its `TreasuryBar`) |
 | `FocusedShell` | `app/(public)/layout.tsx`; the gate for `/info/**` when signed out | `FocusedTopBar` (Lockup · "Treasury" · "Sign in"/"Your groups" · "i") | Nothing extra |
 
 Both put `data-shell` on their root and a "Skip to content" link (→ `#main`) first in tab order. Inside a
@@ -239,10 +239,11 @@ return (
 
 | Component | File | Props | Notes |
 |---|---|---|---|
-| `AppShell` | `components/shell.tsx` | `children` | Mounted by the gate. Sidebar ≥ lg; context for `useShell` / `useCurrentGroup` |
-| `Sidebar` | `components/shell.tsx` | — | Lockup → "/", "Your groups" (`CountBadge` of open polls, current group: 2 px `--accent` bar + `aria-current="page"` on its home, `"true"` on its child pages), "Create group", then the "i" beside the lockup, "Treasury" ("Not anonymous"), "Settings", signed-in name. Fetches only at ≥ lg |
-| `FocusedShell` | `components/shell.tsx` | `children` | `FocusedTopBar` at ≥ lg + content. Not in `/treasury`: its layout renders its own bar |
-| `FocusedTopBar` | `components/shell.tsx` | `className?` | Sticky bar, 56 px (64 from lg); below md its links are in a menu. "Treasury"; "Sign in" → `/signin?next=<this page>`, hidden on `/signin` and in `/treasury`; "Your groups" when signed in, hidden when the page has its own (`data-home-action`) |
+| `AppShell` | `components/shell.tsx` | `wallet?, children` | Mounted by the gate and by the treasury layout. Sidebar ≥ lg; context for `useShell` / `useCurrentGroup` |
+| `Sidebar` | `components/sidebar.tsx` | `currentGroupId?, groupsVersion?, wallet?` | One sidebar, one section for each product. "Polls" (Anonymous): the groups (`CountBadge` of open polls) and "Create group", or "Sign in". "Treasury" (Not anonymous): "Your treasuries", the 6 newest saved ones by name, "Create a treasury". The area of the page starts open; after a press on a header both stay as they are until a reload. Current item: surface, 2 px `--accent` bar, `aria-current` (`"page"`, or `"true"` on a child page); a closed section has the mark on its header. Below: "Settings", the signed-in name, and in the treasury "Test network" and the wallet in place of the name. The groups are read only when "Polls" is open at ≥ lg |
+| `lib/sidebar.ts` | — | `setSidebarSmall`, `useSidebarSmall`, `setSidebarSections`, `useSidebarSections` | The menu button makes the sidebar small. This device remembers it as `data-sidebar="small"` on `<html>`, set before first paint. Style it with `in-data-[sidebar=small]:`, not with the hook, so that nothing flashes |
+| `FocusedShell` | `components/shell.tsx` | `children` | `FocusedTopBar` at ≥ lg + content. Not in `/treasury`: its layout has the `AppShell` |
+| `FocusedTopBar` | `components/shell.tsx` | `className?` | Sticky bar, 56 px (64 from lg); below md its links are in a menu. "Treasury"; "Sign in" → `/signin?next=<this page>`, hidden on `/signin`; "Your groups" when signed in, hidden when the page has its own (`data-home-action`) |
 | `useShell()` | `components/shell.tsx` | — | `{ inAppShell, currentGroupId, refreshGroups() }` (no-ops outside a shell) |
 | `useCurrentGroup(groupId)` | `components/shell.tsx` | `string \| null \| undefined` | Marks the sidebar's current group while mounted; remembers it as the last group |
 | `ShellHeader` | `components/shell-header.tsx` | `title, context?, back?: { href, label?, onBack? }, actions?, titleId?` | Desktop page header: `BackButton` and h1 on one row, context line under the h1, actions right (buttons render at natural width). Pass to `Screen header` |

@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { useMutation, useQuery } from "@/lib/data/hooks";
 import { truncateMiddle } from "@/lib/format";
 import { MEDIA, useMediaQuery } from "@/lib/media";
+import { useSidebarSmall } from "@/lib/sidebar";
 import { addressExists } from "@/lib/treasury/client";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { useWallet } from "@/lib/treasury/wallet";
@@ -15,16 +16,22 @@ const copy = treasuryCopy.wallet;
 const INSTALL_URL = "https://varialwallet.com/";
 
 export interface WalletButtonProps {
-  /** In the bar: smaller, and a connected account has no outline. */
-  bar?: boolean;
+  /** In the bar and the sidebar a connected account has no outline. A small sidebar shows only the icon. */
+  place?: "page" | "bar" | "sidebar";
   /** On a page, the wallet is usually the one thing that is missing. */
   variant?: ButtonProps["variant"];
 }
 
+const LOOK: Partial<Record<NonNullable<WalletButtonProps["place"]>, ButtonProps>> = {
+  bar: { variant: "secondary", block: false, className: "min-h-11 px-3 text-label font-semibold max-[359px]:px-2 max-[359px]:[&_svg]:hidden" },
+  sidebar: { variant: "secondary", className: "relative px-3 text-label font-semibold in-data-[sidebar=small]:border-transparent" },
+};
+
 /** Connect, the connected account, or why there is none. */
-export function WalletButton({ bar = false, variant = "primary" }: WalletButtonProps) {
+export function WalletButton({ place = "page", variant = "primary" }: WalletButtonProps) {
   const { status, address, connect } = useWallet();
   const phone = !useMediaQuery(MEDIA.md);
+  const small = useSidebarSmall();
   const [connecting, setConnecting] = useState(false);
 
   const onConnect = async ({ currentTarget }: MouseEvent) => {
@@ -36,22 +43,19 @@ export function WalletButton({ bar = false, variant = "primary" }: WalletButtonP
     around?.focus({ preventScroll: true });
   };
 
-  const look: ButtonProps = bar
-    ? { variant: "secondary", block: false, className: "min-h-11 px-3 text-label font-semibold lg:min-w-40 max-[359px]:px-2 max-[359px]:[&_svg]:hidden" }
-    : { variant, className: "md:w-auto" };
+  const look = LOOK[place] ?? { variant, className: "md:w-auto" };
+  // With only the icon, the words are still the name of the button.
+  const words = (text: string) => (place === "sidebar" ? <span className="in-data-[sidebar=small]:sr-only">{text}</span> : text);
+  const label = (text: string) => ({ children: words(text), title: place === "sidebar" && small ? text : undefined });
 
   switch (status) {
     case "loading":
       return (
-        <Button {...look} icon="wallet" loading loadingLabel={copy.looking}>
-          {copy.connect}
-        </Button>
+        <Button {...look} {...label(copy.connect)} icon="wallet" loading loadingLabel={words(copy.looking)} />
       );
     case "disconnected":
       return (
-        <Button {...look} icon="wallet" onClick={onConnect} loading={connecting} loadingLabel={copy.connecting}>
-          {copy.connect}
-        </Button>
+        <Button {...look} {...label(copy.connect)} icon="wallet" onClick={onConnect} loading={connecting} loadingLabel={words(copy.connecting)} />
       );
     case "missing":
       return (
@@ -59,9 +63,7 @@ export function WalletButton({ bar = false, variant = "primary" }: WalletButtonP
           title={copy.missingTitle}
           description={phone ? copy.missingPhone : copy.missingBody}
           trigger={
-            <Button {...look} icon="wallet" data-get-wallet={bar ? undefined : ""}>
-              {copy.missingShort}
-            </Button>
+            <Button {...look} {...label(copy.missingShort)} icon="wallet" data-get-wallet={place === "page" ? "" : undefined} />
           }
           footer={phone ? (
             // No extension can come here, so the link goes to a computer.
@@ -92,9 +94,7 @@ export function WalletButton({ bar = false, variant = "primary" }: WalletButtonP
             title={copy.wrongNetworkTitle}
             description={copy.wrongNetworkBody}
             trigger={
-              <Button {...look} icon="warning">
-                {copy.wrongNetworkShort}
-              </Button>
+              <Button {...look} {...label(copy.wrongNetworkShort)} icon="warning" />
             }
             footer={
               <>
@@ -109,7 +109,7 @@ export function WalletButton({ bar = false, variant = "primary" }: WalletButtonP
       );
     case "connected":
       // A new account starts with its own checks and messages.
-      return <Account key={address} address={address!} look={look} bar={bar} />;
+      return <Account key={address} address={address!} look={look} place={place} label={label} />;
   }
 }
 
@@ -122,7 +122,14 @@ function DisconnectButton() {
   );
 }
 
-function Account({ address, look, bar }: { address: string; look: ButtonProps; bar: boolean }) {
+interface AccountProps {
+  address: string;
+  look: ButtonProps;
+  place: NonNullable<WalletButtonProps["place"]>;
+  label: (text: string) => Pick<ButtonProps, "children" | "title">;
+}
+
+function Account({ address, look, place, label }: AccountProps) {
   const wallet = useWallet();
   const exists = useQuery(() => addressExists(address), [address]);
   const unfunded = exists.data === false;
@@ -139,19 +146,23 @@ function Account({ address, look, bar }: { address: string; look: ButtonProps; b
       description={copy.publicNote}
       trigger={
         unfunded ? (
-          <Button {...look} icon="warning">
-            {copy.unfundedShort}
-          </Button>
+          <Button {...look} {...label(copy.unfundedShort)} icon="plus" />
         ) : (
           <Button
             {...look}
-            variant={bar ? "ghost" : "secondary"}
+            variant={place === "page" ? "secondary" : "ghost"}
             icon="wallet"
-            className={cn(look.className, bar && "-mr-3 hover:bg-surface-raised")}
+            className={cn(
+              look.className,
+              place !== "page" && "hover:bg-surface-raised",
+              place === "bar" && "-mr-3",
+              place === "sidebar" && "justify-start gap-3",
+            )}
             aria-label={copy.open(short)}
+            title={label(short).title}
           >
-            <span className="font-mono text-mono font-normal">{short}</span>
-            <Icon icon="chevronDown" size={16} />
+            <span className={cn("font-mono text-mono font-normal", place === "sidebar" && "in-data-[sidebar=small]:hidden")}>{short}</span>
+            <Icon icon="chevronDown" size={16} className={cn(place === "sidebar" && "ml-auto in-data-[sidebar=small]:hidden")} />
           </Button>
         )
       }

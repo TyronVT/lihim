@@ -45,7 +45,7 @@ export function ProposalLayout({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-col gap-section lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_1fr] lg:items-start", className)}>
+    <div className={cn("flex flex-col gap-section lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:max-xl:not-in-data-[sidebar=small]:grid-cols-[minmax(0,1fr)_280px] lg:grid-rows-[auto_1fr] lg:items-start", className)}>
       {content}
       <div className="flex flex-col gap-section max-lg:contents lg:sticky lg:top-(--rail-top,32px) lg:col-start-2 lg:row-span-2 lg:row-start-1">
         {action}

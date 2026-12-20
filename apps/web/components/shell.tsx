@@ -4,18 +4,14 @@ import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { copy } from "@/lib/copy";
 import { cn } from "@/lib/cn";
-import { repo, type GroupSummary } from "@/lib/data";
-import { useQuery } from "@/lib/data/hooks";
-import { MEDIA, useMediaQuery } from "@/lib/media";
 import { rememberLastGroup } from "@/lib/last-group";
 import { signInHref, useSession } from "@/lib/session";
-import { CountBadge } from "./badges";
 import { Button } from "./button";
 import { Icon } from "./icons";
 import { InfoLink } from "./info-link";
 import { Link } from "./link";
 import { OverflowMenu, type OverflowMenuItem } from "./overflow-menu";
-import { Skeleton } from "./skeleton";
+import { Sidebar } from "./sidebar";
 import { Lockup } from "./wordmark";
 import { APP_HOME, INFO, LANDING } from "@/lib/routes";
 import { treasuryRoutes } from "@/lib/treasury/routes";
@@ -82,11 +78,12 @@ function SkipLink() {
 }
 
 /**
- * Signed-in shell (lihim-UIUX-SPEC.md §3). Below lg it adds nothing (today's mobile chrome
- * stays). At ≥ lg: fixed 264 px sidebar (nav landmark) and the page beside it; the window
- * scrolls the page while the sidebar stays put. Mounted by app/(app)/layout.tsx.
+ * Shell of the app when signed in, and of the treasury for everyone (lihim-UIUX-SPEC.md §3). Below lg
+ * it adds nothing (today's mobile chrome stays). At ≥ lg: fixed sidebar, 264 px or 69 px, and the
+ * page beside it; the window scrolls the page while the sidebar stays put. Mounted by
+ * app/(app)/layout.tsx and app/(public)/treasury/layout.tsx.
  */
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ wallet, children }: { wallet?: ReactNode; children: ReactNode }) {
   const pathname = usePathname();
   const [explicitGroupId, setExplicitGroupId] = useState<string | null>(null);
   const [groupsVersion, setGroupsVersion] = useState(0);
@@ -106,127 +103,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     <ShellContext.Provider value={value}>
       <div data-shell="app">
         <SkipLink />
-        <div className="fixed inset-y-0 left-0 z-30 hidden w-sidebar lg:block">
-          <Sidebar />
+        <div className="fixed inset-y-0 left-0 z-30 hidden w-sidebar in-data-[sidebar=small]:w-sidebar-small lg:block">
+          <Sidebar currentGroupId={currentGroupId} groupsVersion={groupsVersion} wallet={wallet} />
         </div>
-        <div className="lg:pl-sidebar">{children}</div>
+        <div className="lg:pl-sidebar lg:in-data-[sidebar=small]:pl-sidebar-small">{children}</div>
       </div>
     </ShellContext.Provider>
-  );
-}
-
-const sidebarItem =
-  "relative flex min-h-11 items-center gap-3 rounded-md px-3 text-label text-text-2 pressable-row " +
-  "hover:bg-surface-raised hover:text-text-1 [&[aria-current]]:bg-surface [&[aria-current]]:text-text-1";
-
-/**
- * Lockup, "Your groups" (open-poll badges, current group marked with a 2 px --accent bar and
- * aria-current), "Create group", then "Treasury", "Settings" and the signed-in name. The "i" is beside the lockup.
- * Replaces Home's list and L3's switcher at ≥ lg. Only fetches at ≥ lg.
- */
-export function Sidebar() {
-  const ctx = useContext(ShellContext);
-  const pathname = usePathname();
-  const desktop = useMediaQuery(MEDIA.lg);
-  const session = useSession();
-
-  return (
-    <nav aria-label={copy.shell.sidebarLabel} className="flex h-dvh flex-col border-r border-border bg-bg">
-      <div className="flex items-center justify-between px-4 pt-5 pb-4">
-        <Link href={APP_HOME} aria-label={copy.shell.homeLink} className="inline-flex min-h-11 items-center rounded-md pressable-row">
-          <Lockup markSize={32} />
-        </Link>
-        <InfoLink />
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 pb-4">
-        <h2 className="flex items-center gap-2 px-3 pt-2 pb-1 text-caption font-medium text-text-3">
-          {copy.shell.yourGroups}
-        </h2>
-        {desktop ? (
-          <SidebarGroups currentGroupId={ctx?.currentGroupId ?? null} pathname={pathname} version={ctx?.groupsVersion ?? 0} />
-        ) : null}
-        <Link href="/groups/new" className={sidebarItem} aria-current={pathname === "/groups/new" ? "page" : undefined}>
-          <Icon icon="createGroup" className="shrink-0" />
-          {copy.group.create}
-        </Link>
-      </div>
-
-      <div className="flex flex-col gap-0.5 border-t border-border px-3 pt-3 pb-4">
-        <Link href={treasuryRoutes.start} className={sidebarItem}>
-          <Icon icon="treasury" className="shrink-0" />
-          {copy.shell.treasury}
-          <span className="ml-auto text-right text-caption text-text-3">{copy.shell.treasuryNote}</span>
-        </Link>
-        <Link href="/settings" className={sidebarItem} aria-current={pathname === "/settings" ? "page" : undefined}>
-          <Icon icon="settings" className="shrink-0" />
-          {copy.shell.settings}
-        </Link>
-        {session.status === "signed-in" && session.user.displayName && (
-          <p className="truncate px-3 pt-2 text-caption text-text-3">
-            <span className="sr-only">{copy.shell.signedInAs(session.user.displayName)}</span>
-            <span aria-hidden>{session.user.displayName}</span>
-          </p>
-        )}
-      </div>
-    </nav>
-  );
-}
-
-function SidebarGroups({ currentGroupId, pathname, version }: { currentGroupId: string | null; pathname: string; version: number }) {
-  const groups = useQuery(() => repo.listMyGroups(), [version]);
-  const { reload } = groups;
-  // A group we don't list yet (just created or joined): re-read once.
-  const missing = groups.status === "success" && currentGroupId !== null && !groups.data.some((g) => g.id === currentGroupId);
-  useEffect(() => {
-    if (missing) reload();
-  }, [missing, reload]);
-
-  if (groups.status === "loading")
-    return (
-      <div role="status" className="flex flex-col gap-1 px-1">
-        <span className="sr-only">{copy.common.loading}</span>
-        <Skeleton className="h-11 rounded-md" />
-        <Skeleton className="h-11 rounded-md" />
-      </div>
-    );
-  if (groups.status === "error")
-    return (
-      <div className="flex flex-col gap-2 px-3 py-2">
-        <p className="text-caption text-text-2">{copy.shell.groupsFailed}</p>
-        <Button variant="ghost" block={false} icon="retry" className="self-start px-0" onClick={reload}>
-          {copy.common.retry}
-        </Button>
-      </div>
-    );
-  if (groups.data.length === 0) return <p className="px-3 py-2 text-caption text-text-3">{copy.shell.noGroups}</p>;
-
-  return (
-    <ul className="flex animate-fade-in flex-col gap-0.5">
-      {groups.data.map((g) => (
-        <li key={g.id}>
-          <SidebarGroupLink group={g} current={g.id === currentGroupId} exact={pathname === `/g/${g.id}`} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function SidebarGroupLink({ group, current, exact }: { group: GroupSummary; current: boolean; exact: boolean }) {
-  return (
-    <Link
-      href={`/g/${encodeURIComponent(group.id)}`}
-      // "page" on the group home itself; "true" while on one of its child pages (members, a poll…).
-      aria-current={current ? (exact ? "page" : "true") : undefined}
-      className={cn(
-        sidebarItem,
-        // The 2 px --accent bar on the current group.
-        "[&[aria-current]]:before:absolute [&[aria-current]]:before:inset-y-2 [&[aria-current]]:before:left-0 [&[aria-current]]:before:w-0.5 [&[aria-current]]:before:bg-accent",
-      )}
-    >
-      <span className="line-clamp-2 min-w-0 flex-1 py-1 wrap-anywhere">{group.name}</span>
-      {group.openPollsCount > 0 && <CountBadge count={group.openPollsCount} label={copy.shell.openPollsBadge(group.openPollsCount)} />}
-    </Link>
   );
 }
 
@@ -235,8 +117,7 @@ function SidebarGroupLink({ group, current, exact }: { group: GroupSummary; curr
 // ---------------------------------------------------------------------------
 
 /**
- * Top bar: Lockup, "Treasury", "Sign in" (signed out) or "Your groups" (signed in), and the "i". The treasury has no "Sign in": it needs no account, and a sign-in that returns to a
- * treasury would show the server both at the same time.
+ * Top bar: Lockup, "Treasury", "Sign in" (signed out) or "Your groups" (signed in), and the "i".
  * Below md the links are in a menu. FocusedShell shows it at ≥ lg; a compact screen that wants it (L9, R8) renders
  * `<FocusedTopBar className="lg:hidden" />` itself instead of an AppBar.
  */
@@ -244,10 +125,9 @@ export function FocusedTopBar({ className }: { className?: string }) {
   const pathname = usePathname();
   const session = useSession();
   const signedIn = session.status === "signed-in";
-  const inTreasury = pathname.startsWith(treasuryRoutes.start);
-  const signIn = !signedIn && pathname !== "/signin" && !inTreasury && session.status !== "loading";
+  const signIn = !signedIn && pathname !== "/signin" && session.status !== "loading";
   const link =
-    "inline-flex min-h-12 items-center gap-2 rounded-md px-3 text-label text-text-2 pressable-row hover:text-text-1 [&[aria-current]]:text-text-1";
+    "inline-flex min-h-12 items-center gap-2 rounded-md px-3 text-label text-text-2 pressable-row hover:text-text-1";
   const menu: OverflowMenuItem[] = [
     ...(signedIn ? [{ label: copy.shell.groupsHome, icon: "groups" as const, href: APP_HOME }] : []),
     ...(signIn ? [{ label: copy.shell.signIn, icon: "passkey" as const, href: signInHref(pathname) }] : []),
@@ -268,7 +148,6 @@ export function FocusedTopBar({ className }: { className?: string }) {
           <OverflowMenu icon="menu" label={copy.shell.menu} items={menu} className="-mr-3 md:hidden" />
           <Link
             href={treasuryRoutes.start}
-            aria-current={pathname === treasuryRoutes.start ? "page" : inTreasury ? "true" : undefined}
             className={cn(link, "max-md:hidden")}
           >
             <Icon icon="treasury" />
@@ -299,12 +178,12 @@ export function FocusedTopBar({ className }: { className?: string }) {
  * app/(public)/layout.tsx, and by the auth gate for /info when signed out.
  */
 export function FocusedShell({ children }: { children: ReactNode }) {
-  // The treasury has a bar of its own, in app/(public)/treasury/layout.tsx.
-  const inTreasury = usePathname().startsWith(treasuryRoutes.start);
+  // The treasury has the AppShell, in app/(public)/treasury/layout.tsx.
+  if (usePathname().startsWith(treasuryRoutes.start)) return children;
   return (
     <div data-shell="focused" style={{ "--rail-top": "96px" } as CSSProperties}>
       <SkipLink />
-      {!inTreasury && <FocusedTopBar className="hidden lg:block" />}
+      <FocusedTopBar className="hidden lg:block" />
       {children}
     </div>
   );

@@ -51,7 +51,7 @@ export interface ButtonProps
    */
   loading?: boolean;
   /** "Sending…". Without it, the words stay. */
-  loadingLabel?: string;
+  loadingLabel?: ReactNode;
   /**
    * Leading icon before the words (design/ICONS.md → Placement rules). Every button has one:
    * the spinner needs its place.

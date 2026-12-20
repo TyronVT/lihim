@@ -200,6 +200,7 @@
   --spacing-section: 24px;
   /* Desktop shell (lihim-UIUX-SPEC.md §3): fixed sidebar ≥ lg, right rail ≥ xl. */
   --spacing-sidebar: 264px;
+  --spacing-sidebar-small: 69px; /* A button of 44, 12 on each side, and the line. */
   --spacing-rail: 320px;
 
   /* Content widths. app = compact column; form = medium column, forms and focused shell;
@@ -654,6 +655,10 @@
   [role="option"][aria-selected="true"] {
     outline: 3px solid Highlight;
     outline-offset: -3px;
+  }
+  nav [aria-current] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
   [role="switch"] > span {
     background: ButtonText;
