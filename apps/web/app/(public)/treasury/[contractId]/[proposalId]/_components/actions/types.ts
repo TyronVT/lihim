@@ -15,4 +15,6 @@ export interface ActionPanelProps {
   now: bigint;
   /** Reads the proposal and the treasury again. Call it after each transaction. */
   onDone: () => void;
+  /** The memo of this proposal is on the page. */
+  memoKnown: boolean;
 }

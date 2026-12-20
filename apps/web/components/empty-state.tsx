@@ -5,7 +5,8 @@ import { Illustration, type IllustrationName } from "./illustration";
 export interface EmptyStateProps {
   /**
    * 96 px hero. Omit on screens that already spend their one illustration elsewhere
-   * (e.g. L3's member count block): the state then renders as a quiet card.
+   * (e.g. L3's member count block): the state then renders as a quiet card, with a
+   * dashed border when it has an action (the place where the first thing goes).
    */
   illustration?: IllustrationName;
   /** One line. */
@@ -23,7 +24,7 @@ export function EmptyState({ illustration, title, body, action, className }: Emp
     <div
       className={cn(
         "flex flex-col items-center gap-4 text-center",
-        illustration ? "px-4 py-10" : "rounded-lg border border-border bg-surface p-card py-6 shadow-raised",
+        illustration ? "px-4 py-10" : cn("rounded-lg border p-card py-6", action ? "border-dashed border-border-control" : "border-border bg-surface shadow-raised"),
         className,
       )}
     >

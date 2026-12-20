@@ -1,242 +1,173 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Fragment, type CSSProperties, type ReactNode } from "react";
-import { Button, Icon, Illustration, Lockup, type IconName } from "@/components";
+import type { ReactNode } from "react";
+import { Button, Icon, Illustration, Lockup, OverflowMenu, type OverflowMenuItem } from "@/components";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
-import { fakeHash, shortHex } from "./_components/hex";
-import { Hero } from "./_components/hero";
-import { ProofDemo } from "./_components/proof-demo";
-import { LitCard, Reveal } from "./_components/reveal";
-import styles from "./landing.module.css";
 import { APP_HOME, LANDING } from "@/lib/routes";
 import { treasuryRoutes } from "@/lib/treasury/routes";
+import { landingCopy as t } from "./_components/copy";
+import { ExamplePoll } from "./_components/example-poll";
+import { OpenInBar } from "./_components/open-in-bar";
+import { ProofDemo } from "./_components/proof-demo";
+import styles from "./landing.module.css";
 
 export const metadata: Metadata = {
-  title: { absolute: `${copy.brand.name} — ${copy.brand.tagline}` },
-  description:
-    "Anonymous polls for groups, verified on Stellar with Semaphore V4 zero-knowledge proofs. Only members can answer, and each member answers one time. Nobody can see who gave which answer.",
+  title: { absolute: `${copy.brand.name}: ${copy.brand.tagline}` },
+  description: t.description,
 };
 
-const WRAP = "mx-auto w-full max-w-[1120px] px-4 sm:px-8";
-
-// Server-rendered and deterministic, so the client hydrates the same text.
-const FIELD = Array.from({ length: 90 }, (_, i) => `0x${fakeHash(`field:${i}`)}`).join(" ");
-const EVENTS = Array.from({ length: 10 }, (_, i) => ({
-  poll: 12 + (i % 3),
-  nullifier: shortHex(fakeHash(`ticker-n:${i}`)),
-  root: shortHex(fakeHash(`ticker-r:${i % 3}`)),
-  ledger: 58_210_400 + i * 7,
-}));
+const WRAP = "mx-auto w-full max-w-desk px-gutter-safe lg:px-8";
+/** The two buttons of the hero and of the end: one above the other on a phone, then each as wide as its words. */
+const ACTIONS = "mt-8 flex w-full max-w-[420px] flex-col gap-3 sm:w-auto sm:max-w-none sm:flex-row";
+const ACTION = "sm:w-auto sm:px-6 sm:whitespace-nowrap";
+const HERO_OPEN = "open-lihim";
 
 export default function WelcomePage() {
   return (
     <>
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-sm focus:bg-surface-raised focus:px-4 focus:py-2"
+        className="sr-only rounded-md bg-surface-raised px-4 py-3 text-label text-text-1 shadow-raised focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50"
       >
-        Skip to content
+        {copy.shell.skipToContent}
       </a>
       <TopBar />
       <main id="main">
-        <Hero field={FIELD}>
-          <div className={cn(WRAP, "flex flex-col items-center pt-16 pb-20 text-center sm:pt-24 sm:pb-28")}>
-            <div className="animate-fade-in">
-              <Illustration name="mark" size={128} priority alt="" />
+        <section aria-labelledby="hero-title">
+          <div
+            className={cn(
+              WRAP,
+              "grid grid-cols-1 items-center gap-12 pt-8 pb-14 sm:pt-16 sm:pb-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,480px)] lg:gap-16 lg:pt-20 lg:pb-24",
+            )}
+          >
+            <div className="flex flex-col items-start">
+              <h1 id="hero-title" className={styles.display}>
+                {t.hero.before} <span className={styles.veil}>{t.hero.veiled}</span> {t.hero.after}
+              </h1>
+              <p className={cn(styles.lede, "mt-5 max-w-[48ch] text-text-2")}>{t.hero.lede}</p>
+              <div className={ACTIONS}>
+                <Button asChild icon="arrowRight" className={ACTION}>
+                  <Link id={HERO_OPEN} href={APP_HOME}>
+                    {t.open}
+                  </Link>
+                </Button>
+                <Button asChild variant="secondary" size="large" icon="verified" className={ACTION}>
+                  <a href="#zk">{t.hero.proof}</a>
+                </Button>
+              </div>
             </div>
-            <p className="mt-8 text-overline text-text-2 uppercase">Anonymous polls · verified on Stellar</p>
-            <h1 id="hero-title" className={cn(styles.display, "mt-4 max-w-[14ch]")}>
-              <Words text="Say what you" start={0} />{" "}
-              <span className={styles.veil}>really</span> <Words text="think." start={4} />
-            </h1>
-            <p className={cn(styles.lede, "mt-6 max-w-[56ch] text-text-2")}>
-              Only members can answer. Each member answers one time. Nobody can see who gave which answer. This
-              includes the admin. Anyone can count the answers again.
-            </p>
-            <p className="mt-3 text-caption text-text-3 italic">{copy.brand.tagline}</p>
-            <div className="mt-10 flex w-full max-w-[420px] flex-col gap-3 sm:flex-row">
-              <Button asChild icon="arrowRight">
-                <Link href={APP_HOME}>Open Lihim</Link>
-              </Button>
-              <Button asChild variant="secondary" icon="verified">
-                <a href="#zk">See the proof</a>
-              </Button>
-            </div>
-            <dl className="mt-14 grid w-full max-w-[760px] grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4">
-              <Fact value="≈ 1 s" label="to prove, in your browser" />
-              <Fact value="0" label="names or emails on-chain" />
-              <Fact value="1" label="answer per member per poll" />
-              <Fact value="5+" label="members before a poll opens" />
-            </dl>
+            <ExamplePoll />
           </div>
-        </Hero>
+        </section>
 
-        <Ticker />
-
-        <Section id="problem" overline="The problem" title="Other group polls fail in one way or another.">
-          <Reveal className="mt-10 overflow-x-auto rounded-lg border border-border bg-surface shadow-raised">
-            <table className="w-full min-w-[620px] text-left text-label">
-              <caption className="sr-only">A comparison of Lihim with anonymous forms and forms that need a login</caption>
-              <thead>
-                <tr className="border-b border-border text-text-2">
-                  <th scope="col" className="px-4 py-4 font-medium">
-                    What you need
-                  </th>
-                  <th scope="col" className="px-4 py-4 font-medium">
-                    Anonymous form
-                  </th>
-                  <th scope="col" className="px-4 py-4 font-medium">
-                    Login form
-                  </th>
-                  <th scope="col" className="px-4 py-4 font-semibold text-text-1">
-                    Lihim
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <Row need="Only members can answer" cells={[false, true, true]} />
-                <Row need="One answer per person" cells={[false, true, true]} />
-                <Row need="Nobody sees who gave which answer" cells={[true, false, true]} />
-                <Row need="Anyone can count the answers again" cells={[false, false, true]} />
-                <Row need="Outside people cannot add answers" cells={[false, true, true]} last />
-              </tbody>
-            </table>
-          </Reveal>
+        <Section id="problem" title={t.compare.title}>
+          <Comparison />
         </Section>
 
-        <Section id="how" overline="How it works" title="Five steps. You see only one touch.">
-          <ol className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            {STEPS.map((s, i) => (
-              <Reveal as="li" key={s.title} delay={i * 80} className="flex">
-                <LitCard className="flex w-full flex-col gap-3 rounded-lg border border-border bg-surface p-5 shadow-raised">
-                  <div className="flex items-center justify-between">
-                    <Icon icon={s.icon} size={24} className="text-text-1" />
-                    <span className="font-mono text-mono text-text-3 tabular">0{i + 1}</span>
-                  </div>
-                  <h3 className="text-heading">{s.title}</h3>
-                  <p className="text-label font-normal text-text-2">{s.body}</p>
-                </LitCard>
-              </Reveal>
-            ))}
-          </ol>
-        </Section>
-
-        <Section
-          id="zk"
-          overline="The zero-knowledge part"
-          title="Semaphore V4, running on Soroban."
-          intro="Lihim uses Semaphore V4, the anonymous-signalling protocol from PSE. Each answer comes with a Groth16 proof over the BN254 curve. The proof says: “I know the secret of one commitment in the Merkle tree of this group. This is my one-time nullifier for this poll.” The proof does not say which commitment. Try it below."
-        >
-          <Reveal className="mt-10">
-            <ProofDemo />
-          </Reveal>
-
-          <h3 className="mt-20 text-title">The algorithm, step by step</h3>
-          <p className="mt-2 max-w-[64ch] text-text-2">
-            Lihim uses the same circuits, verification keys and JS libraries as upstream Semaphore V4. Lihim adds
-            the Stellar part: Poseidon and the LeanIMT in a Soroban contract, a Groth16 verifier on the native BN254
-            host functions of Stellar, and storage for nullifiers.
-          </p>
-          <ol className="mt-8 grid grid-cols-1 gap-3 md:grid-cols-2">
-            {ALGORITHM.map((a, i) => (
-              <Reveal as="li" key={a.title} delay={(i % 2) * 80} className="flex min-w-0">
-                <LitCard className="flex w-full min-w-0 flex-col rounded-lg border border-border bg-surface p-5 shadow-raised">
-                  <div className="flex items-baseline gap-3">
-                    <span className="font-mono text-mono text-text-3 tabular">0{i + 1}</span>
-                    <h4 className="text-heading">{a.title}</h4>
-                  </div>
-                  <pre className="mt-4 overflow-x-auto rounded-sm border border-border bg-bg px-3 py-3 font-mono text-mono text-text-1">
-                    {a.math}
-                  </pre>
-                  <p className="mt-4 text-label font-normal text-text-2">{a.body}</p>
-                </LitCard>
-              </Reveal>
-            ))}
-          </ol>
-
-          <div className="mt-12 grid gap-3 md:grid-cols-2">
-            <Reveal>
-              <Honest
-                tone="yes"
-                title="What the proof guarantees"
-                items={[
-                  "The answer came from a member in the member tree of the group.",
-                  "Each member answers each poll one time (one nullifier for each poll).",
-                  "Nobody can connect your answers in different polls and groups.",
-                  "Each counted answer passed the same on-chain check. Thus, anyone can count the answers again.",
-                ]}
-              />
-            </Reveal>
-            <Reveal delay={80}>
-              <Honest
-                tone="no"
-                title="What the proof does not do"
-                items={[
-                  "Decide who is a member. The group admin decides this.",
-                  "Hide that you joined. The admin sees the member list. The admin never sees the answers.",
-                  "Hide the live count from the chain. Lihim hides live results only in the app.",
-                ]}
-              />
-            </Reveal>
-          </div>
-        </Section>
-
-        <Section id="stack" overline="Built with" title="The technology.">
-          <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {STACK.map((g, i) => (
-              <Reveal key={g.title} delay={(i % 3) * 80} className="flex">
-                <LitCard className="flex w-full flex-col rounded-lg border border-border bg-surface p-5 shadow-raised">
-                  <div className="flex items-center gap-3">
-                    <Icon icon={g.icon} size={20} className="text-text-2" />
-                    <h3 className="text-heading">{g.title}</h3>
-                  </div>
-                  <p className="mt-2 text-caption text-text-3">{g.blurb}</p>
-                  <ul className="mt-4 flex flex-wrap gap-2">
-                    {g.items.map((t) => (
-                      <li
-                        key={t}
-                        className="rounded-full border border-border bg-bg px-3 py-1 font-mono text-mono text-text-1"
-                      >
-                        {t}
-                      </li>
-                    ))}
-                  </ul>
-                </LitCard>
-              </Reveal>
-            ))}
-          </div>
-        </Section>
-
-        <Section id="rules" overline="Rules" title="Lihim polls will never do these things.">
-          <ul className="mt-10 grid gap-3 md:grid-cols-3">
-            {RULES.map((r, i) => (
-              <Reveal as="li" key={r.title} delay={i * 80}>
-                <div className="h-full border-t border-border-control pt-5">
-                  <h3 className="text-heading">{r.title}</h3>
-                  <p className="mt-2 text-label font-normal text-text-2">{r.body}</p>
+        <Section id="how" title={t.how.title} intro={t.how.intro}>
+          <ol className="mt-10 grid lg:grid-cols-5">
+            {t.how.steps.map((s, i) => (
+              <li key={s.title} className="relative flex gap-4 pb-8 last:pb-0 lg:flex-col lg:pr-6 lg:pb-0">
+                {i < t.how.steps.length - 1 && (
+                  <span
+                    aria-hidden
+                    className="absolute top-11 bottom-0 left-[21px] w-px bg-border lg:top-[21px] lg:right-0 lg:bottom-auto lg:left-11 lg:h-px lg:w-auto"
+                  />
+                )}
+                <span className="relative flex size-11 shrink-0 items-center justify-center rounded-full border border-border-control">
+                  <Icon icon={s.icon} className="text-text-1" />
+                </span>
+                <div className="flex flex-col gap-1 lg:mt-1">
+                  <h3 className="text-heading text-text-1">{s.title}</h3>
+                  <p className="max-w-[52ch] text-body text-text-2">{s.body}</p>
                 </div>
-              </Reveal>
+              </li>
+            ))}
+          </ol>
+        </Section>
+
+        <Section id="zk" title={t.proof.title} intro={t.proof.intro}>
+          <div className="mt-10">
+            <ProofDemo />
+          </div>
+
+          <div className="mt-12 grid gap-8 md:grid-cols-2">
+            <Honest tone="yes" title={t.proof.doesTitle} items={t.proof.does} />
+            <Honest tone="no" title={t.proof.doesNotTitle} items={t.proof.doesNot} />
+          </div>
+
+          <h3 className="mt-14 text-title text-text-1">{t.proof.algorithmTitle}</h3>
+          <p className="mt-2 max-w-[68ch] text-body text-text-2">{t.proof.algorithmIntro}</p>
+          <ol className="mt-6 divide-y divide-border rounded-lg border border-border bg-surface">
+            {t.proof.algorithm.map((a, i) => (
+              <li key={a.title}>
+                <details className="group">
+                  <summary className="flex min-h-14 cursor-pointer list-none items-center gap-4 px-4 pressable-row hover:bg-surface-tint sm:px-6 [&::-webkit-details-marker]:hidden">
+                    <span className="w-4 text-label text-text-3 tabular">{i + 1}</span>
+                    <h4 className="min-w-0 flex-1 text-body font-semibold text-text-1">{a.title}</h4>
+                    <Icon
+                      icon="chevronDown"
+                      className="shrink-0 text-text-3 transition-transform duration-appear ease-appear group-open:rotate-180"
+                    />
+                  </summary>
+                  <div className="grid gap-4 px-4 pt-1 pb-5 sm:px-6 lg:grid-cols-2 lg:gap-8 lg:pl-14">
+                    <p className="text-body text-text-2">{a.body}</p>
+                    <pre className="min-w-0 rounded-sm border border-border bg-bg p-3 font-mono text-mono whitespace-pre-wrap wrap-anywhere text-text-1">
+                      {a.math}
+                    </pre>
+                  </div>
+                </details>
+              </li>
+            ))}
+          </ol>
+        </Section>
+
+        <Section id="stack" title={t.technology.title}>
+          <dl className="mt-8 divide-y divide-border border-y border-border">
+            {t.technology.layers.map((g) => (
+              <div key={g.title} className="grid gap-x-8 gap-y-1 py-4 md:py-5 md:grid-cols-[220px_1fr]">
+                <dt className="flex items-center gap-3 self-start text-heading text-text-1">
+                  <Icon icon={g.icon} className="shrink-0 text-text-2" />
+                  {g.title}
+                </dt>
+                <dd className="max-w-[72ch] text-body text-text-2">
+                  <span className="block max-md:hidden">{g.blurb}</span>
+                  <span className="block text-label font-normal md:mt-1 md:text-text-3">{g.items.join(", ")}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Section>
+
+        <Section id="rules" title={t.rules.title}>
+          <ul className="mt-8 grid gap-8 md:grid-cols-3">
+            {t.rules.items.map((r) => (
+              <li key={r.title} className="flex flex-col gap-2">
+                <Icon icon="close" size={24} className="text-text-3" />
+                <h3 className="text-heading text-text-1">{r.title}</h3>
+                <p className="text-body text-text-2">{r.body}</p>
+              </li>
             ))}
           </ul>
         </Section>
 
-        <section className="border-t border-border">
-          <Reveal className={cn(WRAP, "flex flex-col items-center py-24 text-center")}>
+        <section aria-labelledby="last-title" className="border-t border-border">
+          <div className={cn(WRAP, "flex flex-col items-center py-16 text-center sm:py-24")}>
             <Illustration name="verified" size={96} />
-            <h2 className={cn(styles.h2, "mt-8 max-w-[20ch]")}>Your group knows the answer. Let the members say it.</h2>
-            <p className={cn(styles.lede, "mt-4 max-w-[48ch] text-text-2")}>
-              Create a group. Share one invite link. Ask the question that nobody asks aloud.
-            </p>
-            <div className="mt-10 flex w-full max-w-[420px] flex-col gap-3 sm:flex-row">
-              <Button asChild icon="createGroup">
-                <Link href="/groups/new">Create a group</Link>
+            <h2 id="last-title" className={cn(styles.h2, "mt-6 max-w-[20ch]")}>
+              {t.last.title}
+            </h2>
+            <p className={cn(styles.lede, "mt-4 max-w-[48ch] text-text-2")}>{t.last.body}</p>
+            <div className={ACTIONS}>
+              <Button asChild icon="createGroup" className={ACTION}>
+                <Link href="/groups/new">{t.last.cta}</Link>
               </Button>
-              <Button asChild variant="secondary" icon="anonymous">
-                <Link href="/privacy">Who can see what</Link>
+              <Button asChild variant="secondary" size="large" icon="anonymous" className={ACTION}>
+                <Link href="/privacy">{copy.common.privacyLink}</Link>
               </Button>
             </div>
-          </Reveal>
+          </div>
         </section>
       </main>
       <Footer />
@@ -244,149 +175,126 @@ export default function WelcomePage() {
   );
 }
 
-/* ——— Pieces ——— */
+const MENU: OverflowMenuItem[] = [
+  { label: t.nav.how, icon: "list", href: "#how" },
+  { label: t.nav.proof, icon: "verified", href: "#zk" },
+  { label: t.nav.technology, icon: "info", href: "#stack" },
+  { label: copy.common.privacyLink, icon: "anonymous", href: "/privacy" },
+  { label: t.nav.treasury, icon: "treasury", href: treasuryRoutes.start },
+];
 
 function TopBar() {
+  const link = "inline-flex min-h-11 items-center rounded-md px-3 whitespace-nowrap pressable-row hover:text-text-1";
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-bg">
-      <div className={cn(WRAP, "flex h-16 items-center justify-between gap-4")}>
-        <Link href={LANDING} aria-label="Lihim home" className="rounded-sm">
+    <header className="sticky top-0 z-40 border-b border-border bg-bg pt-[env(safe-area-inset-top)]">
+      <div className={cn(WRAP, "flex min-h-14 items-center gap-2 lg:min-h-16")}>
+        <Link href={LANDING} aria-label={t.nav.home} className="mr-auto inline-flex min-h-11 shrink-0 items-center rounded-md pressable-row">
           <Lockup markSize={32} />
         </Link>
-        <nav aria-label="Page sections" className="hidden items-center gap-6 text-label text-text-2 md:flex lg:gap-8">
-          <a href="#how" className="hover:text-text-1">
-            How it works
+        <nav aria-label={t.nav.label} className="-mr-3 hidden items-center text-label text-text-2 min-[72rem]:flex">
+          <a href="#how" className={link}>
+            {t.nav.how}
           </a>
-          <a href="#zk" className="hover:text-text-1">
-            The proof
+          <a href="#zk" className={link}>
+            {t.nav.proof}
           </a>
-          <a href="#stack" className="hover:text-text-1">
-            Stack
+          <a href="#stack" className={link}>
+            {t.nav.technology}
           </a>
-          <Link href="/privacy" className="hover:text-text-1">
-            Who can see what
+          <Link href="/privacy" className={link}>
+            {copy.common.privacyLink}
           </Link>
-          <Link href={treasuryRoutes.start} className="hover:text-text-1">
+          <Link href={treasuryRoutes.start} className={cn(link, "gap-2")}>
             {copy.shell.treasury} <span className="text-caption text-text-3">{copy.shell.treasuryNote}</span>
           </Link>
         </nav>
-        <Button asChild block={false} className="min-h-10 shrink-0 px-4">
-          <Link href={APP_HOME}>Open app</Link>
-        </Button>
+        <OpenInBar heroId={HERO_OPEN} />
+        <OverflowMenu icon="menu" label={copy.shell.menu} items={MENU} className="-mr-3 min-[72rem]:hidden" />
       </div>
     </header>
   );
 }
 
-function Words({ text, start }: { text: string; start: number }) {
-  // Spaces sit between the inline-block spans: inside one, a leading space collapses.
-  return text.split(" ").map((w, i) => (
-    <Fragment key={i}>
-      {i > 0 && " "}
-      <span className={styles.unblur} style={{ "--i": start + i } as CSSProperties}>
-        {w}
-      </span>
-    </Fragment>
-  ));
-}
-
-function Fact({ value, label }: { value: string; label: string }) {
+function Section({ id, title, intro, children }: { id: string; title: string; intro?: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-1 bg-bg px-3 py-5">
-      <dt className="sr-only">{label}</dt>
-      <dd className="text-title tabular">{value}</dd>
-      <dd className="text-caption text-text-3" aria-hidden="true">
-        {label}
-      </dd>
-    </div>
-  );
-}
-
-function Ticker() {
-  const row = EVENTS.map((e, i) => (
-    <span key={i} className="flex shrink-0 items-center gap-3 px-6 font-mono text-mono text-text-3">
-      <Icon icon="success" size={14} className="text-success" />
-      <span className="text-text-2">ProofValidated</span>
-      <span>poll #{e.poll}</span>
-      <span>nullifier {e.nullifier}</span>
-      <span>root {e.root}</span>
-      <span className="tabular">ledger {e.ledger.toLocaleString("en-US")}</span>
-    </span>
-  ));
-  return (
-    <div
-      className={cn(styles.ticker, "overflow-hidden border-y border-border bg-surface py-3")}
-      aria-label="An example of what anyone can read on-chain: verified answers, and no names"
-      role="img"
+    <section
+      id={id}
+      aria-labelledby={`${id}-title`}
+      className="-scroll-mt-4 border-t border-border py-14 sm:py-20 lg:py-24"
     >
-      <div className={styles.tickerTrack} aria-hidden="true">
-        {row}
-        {row}
-      </div>
-    </div>
-  );
-}
-
-function Section({
-  id,
-  overline,
-  title,
-  intro,
-  children,
-}: {
-  id: string;
-  overline: string;
-  title: string;
-  intro?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-16 border-t border-border py-20 sm:py-28">
       <div className={WRAP}>
-        <Reveal>
-          <p className="text-overline text-text-3 uppercase">{overline}</p>
-          <h2 id={`${id}-title`} className={cn(styles.h2, "mt-3 max-w-[22ch]")}>
-            {title}
-          </h2>
-          {intro && <p className={cn(styles.lede, "mt-5 max-w-[68ch] text-text-2")}>{intro}</p>}
-        </Reveal>
+        <h2 id={`${id}-title`} className={cn(styles.h2, "max-w-[24ch]")}>
+          {title}
+        </h2>
+        {intro && <p className={cn(styles.lede, "mt-4 max-w-[64ch] text-text-2")}>{intro}</p>}
         {children}
       </div>
     </section>
   );
 }
 
-function Row({ need, cells, last }: { need: string; cells: [boolean, boolean, boolean]; last?: boolean }) {
+/** On a phone the three answers are icons in narrow columns, so that Lihim stays in view. */
+function Comparison() {
+  const c = t.compare;
+  const ours = c.columns.length - 1;
   return (
-    <tr className={cn(!last && "border-b border-border")}>
-      <th scope="row" className="px-4 py-4 font-normal text-text-1">
-        {need}
-      </th>
-      {cells.map((ok, i) => (
-        <td key={i} className={cn("px-4 py-4", i === 2 && "bg-surface-raised")}>
-          <span className={cn("inline-flex items-center gap-2", ok ? "text-text-1" : "text-text-3")}>
-            <Icon icon={ok ? "check" : "close"} size={18} className={ok ? (i === 2 ? "text-success" : "") : ""} />
-            {ok ? "Yes" : "No"}
-          </span>
-        </td>
-      ))}
-    </tr>
+    <div className="mt-8 overflow-hidden rounded-lg border border-border bg-surface shadow-raised sm:mt-10">
+      <table className="w-full table-fixed text-left text-label">
+        <caption className="sr-only">{c.caption}</caption>
+        <colgroup>
+          <col />
+          {/* On a phone as wide as "Anonymous". The others are short. */}
+          {c.columns.map((name, i) => (
+            <col key={name} className={cn("sm:w-[20%]", i === 0 ? "w-[4.75rem]" : "w-[3.5rem]")} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr className="border-b border-border text-text-2">
+            <th scope="col" className="px-4 py-3 font-medium">
+              {c.need}
+            </th>
+            {c.columns.map((name, i) => (
+              <th
+                key={name}
+                scope="col"
+                className={cn("px-0.5 py-3 text-center text-caption font-medium sm:px-4 sm:text-left sm:text-label", i === ours && "bg-surface-raised font-semibold text-text-1")}
+              >
+                {name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {c.rows.map((row) => (
+            <tr key={row.need}>
+              <th scope="row" className="px-4 py-3 font-normal text-text-1 sm:py-4">
+                {row.need}
+              </th>
+              {row.cells.map((ok, i) => (
+                <td key={i} className={cn("px-0.5 py-3 sm:px-4", i === ours && "bg-surface-raised")}>
+                  <span className={cn("flex items-center justify-center gap-2 sm:justify-start", ok ? "text-text-1" : "text-text-3")}>
+                    <Icon icon={ok ? "check" : "close"} className={cn("shrink-0", ok && i === ours && "text-success")} />
+                    <span className="max-sm:sr-only">{ok ? c.yes : c.no}</span>
+                  </span>
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
 function Honest({ tone, title, items }: { tone: "yes" | "no"; title: string; items: string[] }) {
   return (
-    <div className="h-full rounded-lg border border-border bg-surface p-5 shadow-raised">
-      <h4 className="text-heading">{title}</h4>
+    <div>
+      <h3 className="text-heading text-text-1">{title}</h3>
       <ul className="mt-4 flex flex-col gap-3">
-        {items.map((t) => (
-          <li key={t} className="flex gap-3 text-label font-normal text-text-2">
-            <Icon
-              icon={tone === "yes" ? "check" : "minus"}
-              size={18}
-              className={cn("mt-px shrink-0", tone === "yes" ? "text-success" : "text-text-3")}
-            />
-            {t}
+        {items.map((item) => (
+          <li key={item} className="flex gap-3 text-body text-text-2">
+            <Icon icon={tone === "yes" ? "check" : "minus"} className={cn("mt-0.5 shrink-0", tone === "yes" ? "text-success" : "text-text-3")} />
+            {item}
           </li>
         ))}
       </ul>
@@ -396,158 +304,17 @@ function Honest({ tone, title, items }: { tone: "yes" | "no"; title: string; ite
 
 function Footer() {
   return (
-    <footer className="border-t border-border">
-      <div className={cn(WRAP, "flex flex-col gap-6 py-10 sm:flex-row sm:items-center sm:justify-between")}>
-        <Lockup markSize={28} tagline={copy.brand.tagline} />
-        <div className="flex max-w-[44ch] flex-col items-start gap-2 text-caption text-text-3">
-          <p>
-            In development: the contracts run on Stellar testnet. Lihim polls never move money. Lihim puts no names
-            on-chain.
-          </p>
+    <footer className="border-t border-border pb-[env(safe-area-inset-bottom)]">
+      <div className={cn(WRAP, "flex flex-col gap-8 py-10 md:flex-row md:items-start md:justify-between")}>
+        <Lockup markSize={32} tagline={copy.brand.tagline} />
+        <div className="flex max-w-[52ch] flex-col items-start gap-3 text-label font-normal text-text-2">
+          <p>{t.footer.status}</p>
           <p>{copy.landing.treasury.body}</p>
-          <Link
-            href={treasuryRoutes.start}
-            className="inline-flex min-h-12 items-center text-label text-text-2 underline underline-offset-4 hover:text-text-1"
-          >
-            {copy.landing.treasury.link}
-          </Link>
+          <Button asChild variant="secondary" block={false} icon="treasury">
+            <Link href={treasuryRoutes.start}>{copy.landing.treasury.link}</Link>
+          </Button>
         </div>
       </div>
     </footer>
   );
 }
-
-/* ——— Content ——— */
-
-const STEPS: { icon: IconName; title: string; body: string }[] = [
-  {
-    icon: "passkey",
-    title: "Join with a passkey",
-    body: "Open the invite. Use Face ID or your fingerprint. For polls, you do not need a password, a wallet or a seed phrase.",
-  },
-  {
-    icon: "members",
-    title: "Get a secret for each group",
-    body: "Your phone derives a new identity for this group. Only its public commitment goes into the tree.",
-  },
-  {
-    icon: "verified",
-    title: "Prove, do not tell",
-    body: "When you answer, your browser builds a zero-knowledge proof that you are a member. This takes about one second.",
-  },
-  {
-    icon: "send",
-    title: "A relay sends it",
-    body: "A relay sends the answer for you. The relay uses no cookies and writes no IP addresses to its logs. No Stellar account is connected to you.",
-  },
-  {
-    icon: "results",
-    title: "Anyone can count again",
-    body: "Stellar checks the proof and keeps the nullifier. The public verify page counts the answers again from chain data.",
-  },
-];
-
-const ALGORITHM: { title: string; math: string; body: string }[] = [
-  {
-    title: "Identity, one per group",
-    math: `prf  = WebAuthn-PRF(passkey, sha256("lihim/v1"))
-sk   = HKDF-SHA256(prf, "lihim/sem/" ‖ group)
-(pk, secretScalar) = EdDSA-Poseidon(sk)  // Baby Jubjub`,
-    body: "Your phone derives it from your passkey. Thus, a new phone gets the same identities. Each group gives a different key. Nobody can connect your groups on-chain.",
-  },
-  {
-    title: "Commitment",
-    math: `C = Poseidon(pk.x, pk.y)`,
-    body: "The public value that goes on-chain. It shows that a person joined. It does not show who.",
-  },
-  {
-    title: "Group tree",
-    math: `root = LeanIMT_Poseidon(C₀, C₁, …, Cₙ₋₁)
-depth ∈ 1..32,  insert ≈ depth hashes`,
-    body: "A Lean Incremental Merkle Tree in the Soroban contract, with Poseidon on-chain. When a poll opens, the contract freezes its root.",
-  },
-  {
-    title: "Nullifier",
-    math: `N = Poseidon(scope, secretScalar)
-scope = poll id,  message = your answer`,
-    body: "The same member and the same poll always give the same N. Thus, the contract rejects a second answer. A new poll gives a different N.",
-  },
-  {
-    title: "Groth16 proof over BN254",
-    math: `public  = [root, N, h(message), h(scope)]
-private = [secretScalar, leaf index, siblings]
-h(x)    = keccak256(x) >> 8
-π       = 8 field elements`,
-    body: "Your browser builds it in a Web Worker. It uses the official Semaphore V4 circuits and the keys from the PSE trusted setup ceremony. There is one verification key for each tree depth.",
-  },
-  {
-    title: "On-chain check",
-    math: `L = IC₀ + Σ sᵢ·ICᵢ            // bn254 g1_msm
-e(−A, B)·e(α, β)·e(L, γ)·e(C, δ) = 1  // pairing_check
-root ∈ recent roots,  N ∉ used  →  store N`,
-    body: "LihimVerifier does the pairing check on the native BN254 host functions of Stellar. It rejects inputs that are not on the curve or not in range. Then LihimSemaphore keeps N and emits ProofValidated.",
-  },
-];
-
-const STACK: { icon: IconName; title: string; blurb: string; items: string[] }[] = [
-  {
-    icon: "verified",
-    title: "Zero-knowledge",
-    blurb: "Semaphore V4. Each byte agrees with the official libraries.",
-    items: ["Semaphore V4", "Groth16", "BN254", "Poseidon", "LeanIMT", "Baby Jubjub", "EdDSA-Poseidon", "keccak256", "Circom"],
-  },
-  {
-    icon: "poll",
-    title: "Stellar contracts",
-    blurb: "Three Soroban contracts in Rust: the verifier, the Semaphore groups and the polls.",
-    items: ["Stellar", "Soroban", "Rust", "soroban-sdk 28", "soroban-poseidon", "BN254 host functions"],
-  },
-  {
-    icon: "passkey",
-    title: "Keys and identity",
-    blurb: "One passkey signs you in and derives all group identities. You do not write anything down.",
-    items: ["WebAuthn passkeys", "PRF extension", "HKDF-SHA256", "Ed25519 admin keys", "@noble/curves"],
-  },
-  {
-    icon: "anonymous",
-    title: "Client and SDK",
-    blurb: "A PWA with the prover in a Web Worker. Other Stellar apps can use the SDK.",
-    items: [
-      "Next.js 16",
-      "React 19",
-      "TypeScript",
-      "Tailwind CSS 4",
-      "Radix UI",
-      "@lihim/sdk",
-      "@semaphore-protocol/proof",
-      "@stellar/stellar-sdk",
-    ],
-  },
-  {
-    icon: "send",
-    title: "Answer relay",
-    blurb: "It pays the fees and sends the proofs. It uses no cookies and no auth header, and it does not log IP addresses.",
-    items: ["Hono", "Node.js", "simulate-then-submit"],
-  },
-  {
-    icon: "groups",
-    title: "Off-chain data",
-    blurb: "Names and invites stay here, behind row-level security. Answers never stay here.",
-    items: ["Supabase", "Postgres + RLS", "Edge Functions (Deno)", "pg_cron indexer"],
-  },
-];
-
-const RULES = [
-  {
-    title: "Move money",
-    body: "Polls have no payments, no prizes, no bets and no paid answers. Never.",
-  },
-  {
-    title: "Put your name on-chain",
-    body: "On-chain, there are only roots, commitments, nullifiers, poll ids and answers. Names and emails stay off-chain. Only your group admin can see them.",
-  },
-  {
-    title: "Record who gave which answer",
-    body: "The zero-knowledge proof shows that a member answered. It does not show which member. Lihim keeps no record that connects you to your answer. Thus, we cannot give that record to anyone.",
-  },
-];

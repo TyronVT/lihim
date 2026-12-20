@@ -1,6 +1,6 @@
 import type { ProposalState } from "@lihim/treasury";
 import { expect, test } from "vitest";
-import { arrange, newestIds, readNewest, type ProposalRow } from "@/lib/treasury/proposal-list";
+import { newestIds, readNewest, sortForViewer, type ProposalRow } from "@/lib/treasury/proposal-list";
 
 const row = (id: bigint, phase: ProposalState["phase"], vote?: "Committed"): ProposalRow => ({
   id,
@@ -8,7 +8,16 @@ const row = (id: bigint, phase: ProposalState["phase"], vote?: "Committed"): Pro
   votes: { vote: vote && { tag: vote, values: [new Uint8Array(32)] }, votedToCancel: false },
 });
 const rows = [row(4n, "Voting", "Committed"), { id: 3n, proposal: null }, row(2n, "Voting"), row(1n, "Executed")];
-const order = (...args: Parameters<typeof arrange>) => arrange(...args).map(({ row: { id }, action }) => [id, action]);
+const treasury = { balance: 50n, config: { spend_cap: 100n }, spending: { remaining: 40n, period_end: 1_000n } } as Parameters<typeof sortForViewer>[2];
+const member = { address: "G", isMember: true };
+const sorted = (rows: ProposalRow[], viewer: typeof member | null, now = 50n) => {
+  const { tasks, others } = sortForViewer(rows, viewer, treasury, now);
+  return { tasks: tasks.map(({ proposal, action }) => [proposal.id, action]), others: others.map(({ row: { id }, mark }) => (mark ? [id, mark] : id)) };
+};
+const payment = (id: bigint, amount: bigint): ProposalRow => {
+  const { proposal, votes } = row(id, "Executable") as Extract<ProposalRow, { votes: unknown }>;
+  return { id, votes, proposal: { ...proposal, kind: { tag: "Payment", values: [{ recipient: "G", amount }] } } as ProposalState };
+};
 
 test("ids run from the newest down to 1", () => {
   expect(newestIds(3n, 10)).toEqual([3n, 2n, 1n]);
@@ -16,19 +25,33 @@ test("ids run from the newest down to 1", () => {
   expect(newestIds(0n, 10)).toEqual([]);
 });
 
-test("proposals that wait for the member come first, and the rest stay newest first", () => {
-  expect(order(rows, { address: "G", isMember: true }, 50n)).toEqual([
+test("what waits for the member is apart, and the rest stays newest first", () => {
+  expect(sorted(rows, member)).toEqual({ tasks: [[2n, "vote"]], others: [4n, 3n, 1n] });
+  expect(sorted(rows, member, 150n)).toEqual({ tasks: [[4n, "reveal"]], others: [3n, 2n, 1n] });
+});
+
+test("the most urgent task is first", () => {
+  const late = row(5n, "Voting");
+  late.proposal!.voting_ends = 900n;
+  expect(sorted([late, payment(3n, 5n), row(2n, "Voting")], member).tasks).toEqual([
     [2n, "vote"],
-    [4n, undefined],
-    [3n, undefined],
-    [1n, undefined],
+    [3n, "execute"],
+    [5n, "vote"],
   ]);
 });
 
-test("with no wallet, and for an account that is not a member, the list is newest first", () => {
-  const plain = [4n, 3n, 2n, 1n].map((id) => [id, undefined]);
-  expect(order(rows, null, 50n)).toEqual(plain);
-  expect(order(rows, { address: "G", isMember: false }, 50n)).toEqual(plain);
+test("a payment that the contract would refuse, and a vote to cancel, are not tasks", () => {
+  expect(sorted([payment(4n, 101n), payment(3n, 41n), payment(2n, 40n), row(1n, "Approved")], member)).toEqual({
+    tasks: [[2n, "execute"]],
+    others: [[4n, "overCap"], [3n, "overCap"], [1n, "canCancel"]],
+  });
+  const { others } = sortForViewer([payment(1n, 30n)], member, { ...treasury, balance: 20n }, 50n);
+  expect(others).toMatchObject([{ mark: "lowBalance" }]);
+});
+
+test("with no wallet there are no tasks, and an account that is not a member can only pay", () => {
+  expect(sorted(rows, null)).toEqual({ tasks: [], others: [4n, 3n, 2n, 1n] });
+  expect(sorted([payment(5n, 1n), ...rows], { ...member, isMember: false })).toEqual({ tasks: [[5n, "execute"]], others: [4n, 3n, 2n, 1n] });
 });
 
 test("older pages are read while the last one has an open proposal", async () => {

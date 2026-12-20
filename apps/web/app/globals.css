@@ -47,21 +47,25 @@
   --bar-track: var(--ink-800); /* Result bar track */
   --bar-fill: var(--accent); /* Leading option */
   --bar-fill-muted: var(--ink-600); /* Non-leading options */
-  --illustration-tile: transparent; /* Hero illustrations sit on ink-950 in light mode */
-  --illustration-tile-on: 0; /* 1 in light: Illustration adds tile padding */
+  /* One step from --surface in both themes: row hover, section header bars. */
+  --surface-tint: color-mix(in srgb, var(--text-1) 5%, var(--surface));
+  --skeleton: color-mix(in srgb, var(--text-1) 8%, transparent);
   --elevation: inset 0 1px 0 rgba(255, 255, 255, 0.04); /* Lit top edge, no drop shadow */
   --overlay: rgba(10, 11, 13, 0.72); /* Sheet scrim */
   --grain-opacity: 0.03;
 
   /* Motion */
-  --motion-fast: 120ms;
-  --motion-base: 200ms;
-  --motion-slow: 320ms;
-  --ease-standard-curve: cubic-bezier(0.2, 0, 0, 1);
+  --motion-press: 80ms;
+  --motion-fast: 120ms; /* Hover and colour */
+  --motion-exit: 140ms;
+  --motion-appear: 180ms;
+  --motion-snap: 300ms;
+  --motion-move: 400ms;
+  --motion-glide: 440ms;
 
-  /* Layout */
-  --app-bar-height: 56px;
-  --footer-height: calc(48px + 32px + env(safe-area-inset-bottom));
+  /*
+   * --footer-height is set by PinnedFooter while one shows (it measures itself), and only then.
+   */
 }
 
 /* Light theme values, written once and applied by two selectors below. */
@@ -85,8 +89,6 @@
     --bar-track: #e2e2e5;
     --bar-fill: #2c2d32;
     --bar-fill-muted: #8c8c8f;
-    --illustration-tile: var(--ink-950);
-    --illustration-tile-on: 1;
     --elevation: 0 1px 2px rgba(17, 18, 20, 0.06), 0 4px 12px rgba(17, 18, 20, 0.06);
     --overlay: rgba(17, 18, 20, 0.4);
     --grain-opacity: 0;
@@ -112,8 +114,6 @@
   --bar-track: #e2e2e5;
   --bar-fill: #2c2d32;
   --bar-fill-muted: #8c8c8f;
-  --illustration-tile: var(--ink-950);
-  --illustration-tile-on: 1;
   --elevation: 0 1px 2px rgba(17, 18, 20, 0.06), 0 4px 12px rgba(17, 18, 20, 0.06);
   --overlay: rgba(17, 18, 20, 0.4);
   --grain-opacity: 0;
@@ -140,7 +140,7 @@
   --color-bar-track: var(--bar-track);
   --color-bar-fill: var(--bar-fill);
   --color-bar-fill-muted: var(--bar-fill-muted);
-  --color-illustration-tile: var(--illustration-tile);
+  --color-surface-tint: var(--surface-tint);
   --color-overlay: var(--overlay);
 
   --font-sans: var(--font-geist), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -150,46 +150,54 @@
 }
 
 @theme {
-  /* Type scale (size / line-height / weight). Only these sizes exist. */
+  /*
+   * Type scale (size / line-height / weight), in rem so that it follows the text size of the
+   * browser. Phone values here, desktop values at the end of this file. Only these sizes exist.
+   */
   --text-*: initial;
-  --text-display: 28px;
-  --text-display--line-height: 34px;
-  --text-display--font-weight: 600;
-  --text-display--letter-spacing: -0.01em;
-  --text-title: 22px;
-  --text-title--line-height: 28px;
-  --text-title--font-weight: 600;
-  --text-title--letter-spacing: -0.01em;
-  --text-heading: 17px;
-  --text-heading--line-height: 24px;
+  --text-number: 3rem;
+  --text-number--line-height: 3.25rem;
+  --text-number--font-weight: 700;
+  --text-number--letter-spacing: -0.025em;
+  --text-display: 1.75rem;
+  --text-display--line-height: 2.125rem;
+  --text-display--font-weight: 700;
+  --text-display--letter-spacing: -0.025em;
+  --text-title: 1.75rem;
+  --text-title--line-height: 2.125rem;
+  --text-title--font-weight: 700;
+  --text-title--letter-spacing: -0.025em;
+  --text-heading: 1.25rem;
+  --text-heading--line-height: 1.625rem;
   --text-heading--font-weight: 600;
-  --text-heading--letter-spacing: -0.01em;
-  --text-body: 16px;
-  --text-body--line-height: 24px;
-  --text-label: 14px;
-  --text-label--line-height: 20px;
+  --text-heading--letter-spacing: -0.015em;
+  --text-button: 1.0625rem;
+  --text-button--line-height: 1.375rem;
+  --text-button--font-weight: 600;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.25rem;
   --text-label--font-weight: 500;
-  --text-caption: 13px;
-  --text-caption--line-height: 18px;
-  --text-mono: 13px;
-  --text-mono--line-height: 18px;
-  --text-overline: 11px;
-  --text-overline--line-height: 16px;
-  --text-overline--letter-spacing: 0.06em;
-  --text-overline--font-weight: 500;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.125rem;
+  --text-mono: 0.8125rem;
+  --text-mono--line-height: 1.125rem;
 
-  /* Radius: 8 inputs/chips, 12 buttons/option rows, 16 cards/sheets. rounded-full stays built in. */
+  /* Radius: 4 tiny parts, 6 inputs/chips/small controls, 8 cards/sheets/large buttons.
+     rounded-full only for things that are round by nature (dots, radio marks, the switch, steps). */
   --radius-*: initial;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
 
   /* Spacing: base unit 4px (p-1=4 … p-14=56 covers the 4/8/12/16/20/24/32/40/56 scale). */
   --spacing: 4px;
-  --spacing-gutter: 16px;
+  --spacing-gutter: 20px;
   --spacing-card: 16px;
   --spacing-card-gap: 12px;
-  --spacing-section: 32px;
+  --spacing-section: 24px;
   /* Desktop shell (lihim-UIUX-SPEC.md §3): fixed sidebar ≥ lg, right rail ≥ xl. */
   --spacing-sidebar: 264px;
   --spacing-rail: 320px;
@@ -201,94 +209,25 @@
   --container-reading: 640px;
   --container-wide: 720px;
   --container-record: 960px;
+  --container-desk: 1200px;
 
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  /*
+   * Motion. appear: things that arrive. exit: things that leave. move: things that travel by
+   * themselves (bars, pills). glide: what a finger moved (sheets) and the release of a press.
+   * It is a critically damped spring, so it settles without overshoot.
+   */
+  --ease-appear: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-glide: linear(0, 0.054 4%, 0.169 8%, 0.304 12%, 0.435 16%, 0.551 20%, 0.65 24%, 0.73 28%, 0.795 32%, 0.884 40%, 0.936 48%, 0.966 56%, 0.982 64%, 0.996 80%, 1);
 
-  --animate-rise-in: rise-in 320ms cubic-bezier(0.2, 0, 0, 1) both;
-  --animate-fade-in: fade-in 200ms cubic-bezier(0.2, 0, 0, 1) both;
-  --animate-bar-fill: bar-fill 320ms cubic-bezier(0.2, 0, 0, 1) both;
-  --animate-sheet-in: sheet-in 200ms cubic-bezier(0.2, 0, 0, 1) both;
-  --animate-sheet-out: sheet-out 200ms cubic-bezier(0.2, 0, 0, 1) both;
-  /* Sheet as a centred dialog (≥ md): fade + 8 px rise, no slide. */
-  --animate-dialog-in: dialog-in 200ms cubic-bezier(0.2, 0, 0, 1) both;
-  --animate-dialog-out: dialog-out 120ms cubic-bezier(0.2, 0, 0, 1) both;
-  /* Indeterminate silver line (StatusRow running): the proving sweep without the fill. */
-  --animate-progress-indeterminate: progress-sweep 1200ms cubic-bezier(0.2, 0, 0, 1) infinite both;
-  /* Proving line: fills to ~85% over the expected 1.5 s, then hands over to the sweep. */
-  --animate-progress-fill: progress-fill 1500ms ease-out both;
-  --animate-progress-sweep: progress-sweep 1200ms cubic-bezier(0.2, 0, 0, 1) 1500ms infinite both;
+  --animate-fade-in: fade-in 180ms var(--ease-appear) backwards;
+  /* Work of unknown length (proving, StatusRow running): one sweep from the start. */
+  --animate-progress-indeterminate: progress-sweep 1200ms var(--ease-move) infinite both;
+  --animate-spinner: spinner 700ms linear infinite;
 
-  @keyframes rise-in {
-    from {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
   @keyframes fade-in {
     from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-  @keyframes bar-fill {
-    from {
-      transform: scaleX(0);
-    }
-    to {
-      transform: scaleX(1);
-    }
-  }
-  @keyframes sheet-in {
-    from {
-      transform: translateY(100%);
-    }
-    to {
-      transform: none;
-    }
-  }
-  @keyframes sheet-out {
-    from {
-      transform: none;
-    }
-    to {
-      transform: translateY(100%);
-    }
-  }
-  @keyframes dialog-in {
-    from {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-  @keyframes dialog-out {
-    from {
-      opacity: 1;
-    }
-    to {
-      opacity: 0;
-    }
-  }
-  @keyframes progress-fill {
-    0% {
-      transform: scaleX(0);
-      opacity: 1;
-    }
-    95% {
-      transform: scaleX(0.85);
-      opacity: 1;
-    }
-    100% {
-      transform: scaleX(0.85);
       opacity: 0;
     }
   }
@@ -300,13 +239,39 @@
       transform: translateX(250%);
     }
   }
+  @keyframes spinner {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  /* Reduced motion: loaders pulse, so that work still looks like work. */
+  @keyframes loader-pulse {
+    50% {
+      opacity: 0.4;
+    }
+  }
 }
 
-/* Display steps up once at ≥ 768 px (display only, per spec). */
+/* Questions step up once at ≥ 768 px. */
 @media (min-width: 768px) {
   :root {
-    --text-display: 32px;
-    --text-display--line-height: 38px;
+    --text-display: 2rem;
+    --text-display--line-height: 2.375rem;
+  }
+}
+
+/* Desktop: denser text, wider gaps. */
+@media (min-width: 1024px) {
+  :root {
+    --text-title: 1.5rem;
+    --text-title--line-height: 1.875rem;
+    --text-heading: 1.125rem;
+    --text-heading--line-height: 1.5rem;
+    --text-button: 0.9375rem;
+    --text-button--line-height: 1.25rem;
+    --text-body: 0.9375rem;
+    --text-body--line-height: 1.375rem;
+    --spacing-section: 32px;
   }
 }
 
@@ -314,22 +279,234 @@
   font-variant-numeric: tabular-nums;
 }
 
+@utility duration-press {
+  transition-duration: var(--motion-press);
+}
 @utility duration-fast {
   transition-duration: var(--motion-fast);
 }
-@utility duration-base {
-  transition-duration: var(--motion-base);
+@utility duration-exit {
+  transition-duration: var(--motion-exit);
 }
-@utility duration-slow {
-  transition-duration: var(--motion-slow);
+@utility duration-appear {
+  transition-duration: var(--motion-appear);
+}
+@utility duration-move {
+  transition-duration: var(--motion-move);
 }
 
-/* Bottom padding that clears a PinnedFooter. */
+/*
+ * Press feedback for buttons, chips, icon buttons and options: 97 % and dimmer in 80 ms, then a
+ * spring back. A press on a control inside does not press what is around it.
+ */
+@utility pressable {
+  transition:
+    scale var(--motion-snap) var(--ease-glide),
+    opacity var(--motion-fast) ease-out,
+    background-color var(--motion-fast) ease-out,
+    border-color var(--motion-fast) ease-out,
+    color var(--motion-fast) ease-out;
+  &:active:not(:disabled, [aria-disabled="true"], :has(a:active, button:active)) {
+    scale: 0.97;
+    opacity: 0.85;
+    transition-duration: var(--motion-press);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:active:not(:disabled, [aria-disabled="true"], :has(a:active, button:active)) {
+      scale: none;
+    }
+  }
+}
+
+/* The same for full-width rows and links: they dim and do not shrink. */
+@utility pressable-row {
+  transition:
+    opacity var(--motion-fast) ease-out,
+    background-color var(--motion-fast) ease-out,
+    color var(--motion-fast) ease-out;
+  &:active:not(:disabled, [aria-disabled="true"], :has(a:active, button:active)) {
+    opacity: 0.75;
+    transition-duration: var(--motion-press);
+  }
+}
+
+/* Bottom padding that clears a PinnedFooter. The fallback is the footer before it is measured. */
 @utility pb-footer {
-  padding-bottom: calc(var(--footer-height) + 16px);
+  padding-bottom: calc(var(--footer-height, 88px) + 16px);
 }
 @utility pb-safe {
   padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+/* Side margins that stay clear of a notch in landscape. */
+@utility px-gutter-safe {
+  padding-left: max(var(--spacing-gutter), env(safe-area-inset-left));
+  padding-right: max(var(--spacing-gutter), env(safe-area-inset-right));
+}
+
+@layer components {
+  /* Sheet: from the bottom on phones, a small dialog from md. Transitions, not keyframes, so that
+     a close in the middle of the opening turns around from where the sheet is. */
+  .sheet-panel {
+    translate: 0 0;
+    transition: translate var(--motion-glide) var(--ease-glide);
+    @starting-style {
+      translate: 0 100%;
+    }
+    &[data-state="closed"] {
+      translate: 0 100%;
+      transition: translate 200ms var(--ease-exit);
+    }
+    /* Covers the gap below the sheet when a finger pulls it up. */
+    &::after {
+      content: "";
+      position: absolute;
+      inset: calc(100% - 1px) 0 auto;
+      height: 80px;
+      background: var(--surface);
+    }
+  }
+  .sheet-scrim {
+    transition: opacity var(--motion-glide) var(--ease-glide);
+    @starting-style {
+      opacity: 0;
+    }
+    &[data-state="closed"] {
+      opacity: 0;
+      pointer-events: none !important;
+      transition: opacity 200ms var(--ease-exit);
+    }
+  }
+  /* A hairline at the bottom edge of a scroll area, only while there is more to scroll to. */
+  .scroll-edge {
+    background:
+      linear-gradient(var(--surface), var(--surface)) 0 100% / 100% 1px no-repeat local,
+      linear-gradient(var(--border), var(--border)) 0 100% / 100% 1px no-repeat scroll;
+  }
+
+  /* Transitions too, so a press on the button while the menu leaves turns it around. */
+  .menu-panel {
+    transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+    transition:
+      opacity var(--motion-appear) var(--ease-appear),
+      scale var(--motion-appear) var(--ease-appear);
+    @starting-style {
+      opacity: 0;
+      scale: 0.96;
+    }
+    &[data-state="closed"] {
+      opacity: 0;
+      scale: 0.96;
+      pointer-events: none;
+      transition:
+        opacity var(--motion-fast) var(--ease-exit),
+        scale var(--motion-fast) var(--ease-exit);
+    }
+    &[data-instant] {
+      transition: none;
+    }
+  }
+
+  /* Two-edge motion: the edge in front moves first and the edge behind follows. */
+  .two-edge[data-dir="right"] {
+    transition:
+      right 150ms var(--ease-move),
+      left 260ms var(--ease-move),
+      background-color 150ms ease-out;
+  }
+  .two-edge[data-dir="left"] {
+    transition:
+      left 150ms var(--ease-move),
+      right 260ms var(--ease-move),
+      background-color 150ms ease-out;
+  }
+
+  /* A bar fills after the screen arrives. Later it moves only when its value changes. */
+  .bar-fill {
+    transform: translateX(var(--bar-x));
+    transition: transform var(--motion-move) var(--ease-move);
+    @starting-style {
+      transform: translateX(-100%);
+      transition-delay: 120ms;
+    }
+  }
+
+  /* Nothing shows for 300 ms, so quick reads do not flash. */
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background: var(--skeleton);
+    animation: fade-in var(--motion-appear) var(--ease-appear) 300ms backwards;
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, var(--skeleton), transparent);
+      animation: shimmer 1600ms linear 300ms infinite backwards;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .sheet-panel {
+      translate: none;
+      transition:
+        opacity var(--motion-appear) var(--ease-appear),
+        scale var(--motion-appear) var(--ease-appear);
+      @starting-style {
+        translate: none;
+        opacity: 0;
+        scale: 0.96;
+      }
+      &[data-state="closed"] {
+        translate: none;
+        opacity: 0;
+        scale: 0.96;
+        transition:
+          opacity var(--motion-exit) var(--ease-exit),
+          scale var(--motion-exit) var(--ease-exit);
+      }
+      &::after {
+        content: none;
+      }
+    }
+    .sheet-scrim {
+      transition-duration: var(--motion-appear);
+      &[data-state="closed"] {
+        transition-duration: var(--motion-exit);
+      }
+    }
+  }
+
+  /* The sheet fades in place. */
+  @media (prefers-reduced-motion: reduce) {
+    .sheet-panel {
+      @starting-style {
+        translate: none;
+        scale: none;
+        opacity: 0;
+      }
+      &[data-state="closed"] {
+        translate: none;
+        scale: none;
+        opacity: 0;
+      }
+    }
+    .menu-panel {
+      scale: none !important;
+    }
+    .skeleton::after {
+      background: var(--skeleton);
+      animation: loader-pulse 1400ms ease-in-out infinite;
+    }
+  }
+}
+
+@keyframes shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
 }
 
 @layer base {
@@ -338,6 +515,16 @@
     color: var(--text-1);
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+    /* A focused control must not stop behind a sticky bar or the pinned footer. */
+    scroll-padding-top: 80px;
+    scroll-padding-bottom: calc(var(--footer-height, 0px) + 16px);
+  }
+
+  /* Only in the installed app. In a browser, pull to refresh stays. */
+  @media (display-mode: standalone) {
+    html {
+      overscroll-behavior-y: none;
+    }
   }
 
   body {
@@ -345,8 +532,8 @@
     background-color: var(--bg);
     color: var(--text-1);
     font-family: var(--font-sans);
-    font-size: 16px;
-    line-height: 24px;
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
@@ -374,6 +561,11 @@
     outline-offset: 2px;
   }
 
+  /* Focus goes here from code (a sheet title, the h1 after a close). It is not a control. */
+  :is(h1, h2)[tabindex="-1"]:focus-visible {
+    outline: none;
+  }
+
   ::selection {
     background-color: var(--accent);
     color: var(--bg);
@@ -384,29 +576,93 @@
   [role="radio"]:not([aria-disabled="true"]) {
     cursor: pointer;
   }
+
+  button,
+  a,
+  [role="button"],
+  [role="radio"],
+  [role="switch"],
+  [role="menuitem"],
+  [role="option"] {
+    touch-action: manipulation;
+  }
+  /* Addresses and links stay selectable. */
+  button,
+  [role="radio"],
+  [role="switch"] {
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
+/* A toast from before a bottom sheet opened goes behind it, or it would cover the buttons of the
+   sheet. A new one goes to the top (components/toast.tsx). */
+@media (max-width: 767.98px) {
+  body:has([data-sheet][data-state="open"]) [data-sonner-toaster][data-y-position="bottom"] {
+    z-index: 45 !important;
+  }
+}
+
+/* Sonner moves for 400 ms, but takes a toast away after 200 ms. */
+[data-sonner-toaster] [data-sonner-toast]:not([data-swiping="true"]) {
+  transition:
+    transform var(--motion-appear) var(--ease-appear),
+    opacity var(--motion-appear) var(--ease-appear);
+}
+[data-sonner-toaster] [data-sonner-toast][data-removed="true"]:not([data-swiping="true"]) {
+  transition:
+    transform var(--motion-exit) var(--ease-exit),
+    opacity var(--motion-exit) var(--ease-exit);
+}
+
+/* A theme change is one event: nothing fades behind the page (lib/theme.ts). Only the mark of the
+   control that changed it goes on its way. */
+[data-theme-switching] *:not(.two-edge) {
+  transition: none !important;
+}
+[data-theme-switching] .two-edge[data-dir="right"] {
+  transition-property: right, left;
+}
+[data-theme-switching] .two-edge[data-dir="left"] {
+  transition-property: left, right;
+}
+
+/* Windows high contrast removes backgrounds and shadows, so state needs a border or an outline. */
+@media (forced-colors: active) {
+  button,
+  [role="option"],
+  [data-button] {
+    border: 1px solid ButtonText;
+  }
+  [role="radio"][aria-checked="true"],
+  [role="option"][aria-selected="true"] {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+  [role="switch"] > span {
+    background: ButtonText;
+    forced-color-adjust: none;
+  }
+  [role="switch"][aria-checked="true"] {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+  .bar-fill {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
 }
 
 /*
- * Reduced motion: movement becomes a 120 ms opacity fade. The proving line is hidden
- * by its component (motion-reduce:hidden) and replaced with a static "Proving…" label.
+ * Reduced motion: movement becomes a 120 ms fade. Loaders pulse instead of moving, so that work
+ * still looks like work.
  */
 @media (prefers-reduced-motion: reduce) {
-  /*
-   * Utilities read these variables, so overriding them here covers every variant too
-   * (e.g. `data-[state=open]:animate-sheet-in`, `md:…:animate-dialog-in`), which the class
-   * selectors below can't match.
-   */
+  /* The animate-* utilities read these variables, so this covers every variant too. */
   :root {
-    --animate-rise-in: fade-in 120ms ease-out both;
-    --animate-fade-in: fade-in 120ms ease-out both;
-    --animate-bar-fill: fade-in 120ms ease-out both;
-    --animate-sheet-in: fade-in 120ms ease-out both;
-    --animate-sheet-out: fade-out-reduced 120ms ease-out both;
-    --animate-dialog-in: fade-in 120ms ease-out both;
-    --animate-dialog-out: fade-out-reduced 120ms ease-out both;
-    --animate-progress-fill: none;
-    --animate-progress-sweep: none;
-    --animate-progress-indeterminate: none;
+    --animate-fade-in: fade-in 120ms ease-out backwards;
+    --animate-progress-indeterminate: loader-pulse 1400ms ease-in-out infinite;
+    --animate-spinner: loader-pulse 1400ms ease-in-out infinite;
   }
   *,
   *::before,
@@ -414,27 +670,5 @@
     scroll-behavior: auto !important;
     transition-duration: 120ms !important;
     transition-property: opacity, color, background-color, border-color !important;
-  }
-  .animate-rise-in,
-  .animate-bar-fill,
-  .animate-sheet-in,
-  .animate-fade-in {
-    animation: fade-in 120ms ease-out both !important;
-  }
-  .animate-sheet-out {
-    animation: fade-out-reduced 120ms ease-out both !important;
-  }
-  .animate-progress-fill,
-  .animate-progress-sweep {
-    animation: none !important;
-  }
-}
-
-@keyframes fade-out-reduced {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
   }
 }

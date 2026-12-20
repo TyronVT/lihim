@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Icon, SegmentedControl } from "@/components";
 import { cn } from "@/lib/cn";
 import styles from "../landing.module.css";
+import { landingCopy } from "./copy";
 import { fakeHash, shortHex } from "./hex";
 
 /*
@@ -12,11 +13,13 @@ import { fakeHash, shortHex } from "./hex";
  * so a second answer is rejected; a new poll gives an unrelated one.
  */
 
+const t = landingCopy.demo;
+
 const LEAVES = 8;
 const DEPTH = 3;
-const W = 640;
+const W = 400;
 const LEAF_Y = 236;
-const LEVEL_GAP = 68;
+const LEVEL_GAP = 66;
 
 type Phase = "idle" | "climbing" | "proving" | "accepted" | "rejected";
 type View = "device" | "chain";
@@ -103,34 +106,24 @@ export function ProofDemo() {
     view === "device" && step >= 0 && level < DEPTH && ((you >> level) ^ 1) === index;
   const rootLit = view === "chain" ? shown : step >= DEPTH;
 
-  const status: Record<Phase, string> = {
-    idle: "Select an answer. Then prove that you are a member.",
-    climbing: "Hashing up the tree with Poseidon…",
-    proving: "The browser builds the Groth16 proof…",
-    accepted: "Accepted. The chain checked the proof and kept the nullifier.",
-    rejected: "Rejected. The chain has this nullifier. This member answered this poll before.",
-  };
-
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.25fr_1fr]">
       <div className="rounded-lg border border-border bg-surface p-4 shadow-raised sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-4 flex flex-col gap-3">
           <SegmentedControl
-            label="Whose view"
+            label={t.view}
             value={view}
             onValueChange={setView}
             options={[
-              { value: "device", label: "Your phone" },
-              { value: "chain", label: "The chain" },
+              { value: "device", label: t.device, icon: "passkey" },
+              { value: "chain", label: t.chain, icon: "verify" },
             ]}
-            className="w-full sm:w-auto"
+            className="sm:max-w-80"
           />
-          <span className="text-caption text-text-3">
-            {view === "device" ? "Only you see the highlighted leaf." : "All people see the 8 leaves. Nobody sees which leaf is yours."}
-          </span>
+          <p className="text-label font-normal text-text-2">{view === "device" ? t.deviceNote : t.chainNote}</p>
         </div>
 
-        <svg viewBox={`0 0 ${W} 280`} className="w-full" role="img" aria-label={treeLabel(view, you, step, phase)}>
+        <svg viewBox={`0 0 ${W} 280`} className="mx-auto w-full max-w-[480px]" role="img" aria-label={view === "chain" ? t.treeChain : t.treeDevice(you + 1, step >= DEPTH)}>
           {Array.from({ length: DEPTH }, (_, level) =>
             Array.from({ length: LEAVES >> level }, (_, i) => {
               const parent = i >> 1;
@@ -152,7 +145,7 @@ export function ProofDemo() {
             Array.from({ length: LEAVES >> level }, (_, i) => {
               const leaf = level === 0;
               const top = level === DEPTH;
-              const r = leaf || top ? 17 : 11;
+              const r = top ? 22 : leaf ? 18 : 11;
               const mine = leaf && view === "device" && i === you;
               const lit = top ? rootLit : onPath(level, i);
               return (
@@ -168,17 +161,17 @@ export function ProofDemo() {
                   />
                   {leaf && (
                     <text className={styles.nodeLabel} x={nodeX(0, i)} y={LEAF_Y + 36} textAnchor="middle">
-                      {commitments[i]?.slice(0, 4)}…
+                      {commitments[i]?.slice(0, 4)}
                     </text>
                   )}
                   {mine && (
                     <text className={styles.nodeLabel} x={nodeX(0, i)} y={LEAF_Y + 4} textAnchor="middle" style={{ fill: "var(--primary-fg)" }}>
-                      you
+                      {t.you}
                     </text>
                   )}
                   {top && (
                     <text className={styles.nodeLabel} x={nodeX(level, i)} y={nodeY(level) + 4} textAnchor="middle">
-                      root
+                      {t.root}
                     </text>
                   )}
                 </g>
@@ -189,17 +182,17 @@ export function ProofDemo() {
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <SegmentedControl
-            label="Your answer (the message)"
+            label={t.answer}
             value={choice}
             onValueChange={setChoice}
             options={[
-              { value: "yes", label: "Yes" },
-              { value: "no", label: "No" },
+              { value: "yes", label: t.yes, icon: "check" },
+              { value: "no", label: t.no, icon: "close" },
             ]}
             disabled={busy}
           />
           <SegmentedControl
-            label="Which poll (the scope)"
+            label={t.poll}
             value={scope}
             onValueChange={(v) => {
               setScope(v);
@@ -207,8 +200,8 @@ export function ProofDemo() {
               setStep(-1);
             }}
             options={[
-              { value: "12", label: "Poll #12" },
-              { value: "13", label: "Poll #13" },
+              { value: "12", label: t.pollName("12"), icon: "poll" },
+              { value: "13", label: t.pollName("13"), icon: "poll" },
             ]}
             disabled={busy}
           />
@@ -216,87 +209,79 @@ export function ProofDemo() {
 
         <div className="mt-4 flex flex-col gap-3 sm:flex-row">
           <Button
+            variant="secondary"
+            size="large"
             onClick={prove}
             loading={busy}
-            loadingLabel={phase === "climbing" ? "Climbing the tree…" : "Proving…"}
+            loadingLabel={phase === "climbing" ? t.climbing : t.proving}
             icon="verified"
           >
-            {phase === "accepted" || phase === "rejected" ? "Try to answer again" : "Prove that I am a member"}
+            {phase === "accepted" || phase === "rejected" ? t.again : t.prove}
           </Button>
-          <Button variant="secondary" onClick={newMember} disabled={busy} icon="anonymous">
-            Be someone else
+          <Button variant="ghost" size="large" onClick={newMember} disabled={busy} icon="switchAccount">
+            {t.other}
           </Button>
         </div>
 
-        <p
-          role="status"
-          aria-live="polite"
-          className={cn(
-            "mt-4 flex items-start gap-2 text-label",
-            phase === "accepted" && "text-success",
-            phase === "rejected" && "text-danger",
-            (phase === "idle" || busy) && "text-text-2",
-          )}
-        >
-          {phase === "accepted" && <Icon icon="success" size={20} />}
-          {phase === "rejected" && <Icon icon="alert" size={20} />}
-          <span>{status[phase]}</span>
+        <p role="status" className="mt-4 flex min-h-12 items-start gap-2 text-body text-text-1">
+          {phase === "accepted" && <Icon icon="success" className="mt-0.5 shrink-0 text-success" />}
+          {phase === "rejected" && <Icon icon="reject" className="mt-0.5 shrink-0 text-danger" />}
+          {t.status[phase]}
         </p>
       </div>
 
       <div className="flex flex-col gap-4">
         <Panel
-          title="Public signals"
-          caption="These go with the proof. Anyone can read them on Stellar."
+          title={t.publicTitle}
+          caption={t.publicCaption}
         >
           <Signal name="merkleTreeRoot" value={signals.root} shown={shown} />
           <Signal name="nullifier" value={signals.nullifier} shown={shown} note="Poseidon(scope, secret)" />
-          <Signal name="hash(message)" value={signals.message} shown={shown} note={`your answer: ${choice}`} />
-          <Signal name="hash(scope)" value={signals.scope} shown={shown} note={`poll #${scope}`} />
+          <Signal name="hash(message)" value={signals.message} shown={shown} note={t.yourAnswer(t[choice])} />
+          <Signal name="hash(scope)" value={signals.scope} shown={shown} note={t.pollName(scope)} />
           <div className="pt-2">
-            <div className="text-caption text-text-3">π: 8 BN254 field elements</div>
-            <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-mono text-text-2 tabular sm:grid-cols-4">
+            <dt className="text-caption text-text-3">{t.points}</dt>
+            <dd className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-mono text-text-2 tabular sm:grid-cols-4">
               {signals.points.map((p, i) => (
-                <span key={i} className={cn(shown && phase !== "climbing" ? styles.sharp : styles.blurred)}>
+                <span
+                  key={i}
+                  className={styles.value}
+                  aria-hidden={!shown || phase === "climbing"}
+                  data-hidden={!shown || phase === "climbing"}
+                >
                   {shortHex(p, 3, 3)}
                 </span>
               ))}
-            </div>
+            </dd>
           </div>
         </Panel>
 
         <Panel
-          title="Private inputs"
-          caption={view === "device" ? "These stay on your phone. Lihim never sends them and never keeps them." : "These are not in the transaction. The chain never sees them."}
+          title={t.privateTitle}
+          caption={view === "device" ? t.privateDevice : t.privateChain}
         >
           <Signal name="secretScalar" value={secret} shown={view === "device"} />
           <Signal name="leaf index" value={null} text={String(you)} shown={view === "device"} />
           <Signal
             name="siblings"
             value={null}
-            text={`${DEPTH} hashes (dashed in the tree)`}
+            text={t.siblings(DEPTH)}
             shown={view === "device"}
           />
         </Panel>
         <p className="text-caption text-text-3">
-          Illustrative values: the hashes on this page are stand-ins, not real Poseidon output.
+          {t.standIn}
         </p>
       </div>
     </div>
   );
 }
 
-function treeLabel(view: View, you: number, step: number, phase: Phase) {
-  if (view === "chain") return "Merkle tree of 8 member commitments. The chain sees only the root. No leaf has a mark.";
-  const where = step >= DEPTH ? "The path from your leaf to the root is highlighted." : "";
-  return `Merkle tree of 8 member commitments. Your leaf is number ${you + 1}. ${where} Status: ${phase}.`;
-}
-
 function Panel({ title, caption, children }: { title: string; caption: string; children: React.ReactNode }) {
   return (
     <section className="rounded-lg border border-border bg-surface p-4 shadow-raised">
       <h3 className="text-heading">{title}</h3>
-      <p className="mt-1 text-caption text-text-3">{caption}</p>
+      <p className="mt-1 text-label font-normal text-text-2">{caption}</p>
       <dl className="mt-3 flex flex-col gap-2">{children}</dl>
     </section>
   );
@@ -322,11 +307,12 @@ function Signal({
         {note && shown && <span className="hidden text-caption text-text-3 sm:inline">{note}</span>}
         <span
           aria-hidden={!shown}
-          className={cn("font-mono text-mono text-text-1 tabular", shown ? styles.sharp : styles.blurred)}
+          data-hidden={!shown}
+          className={cn(styles.value, "font-mono text-mono text-text-1 tabular")}
         >
           {value ? shortHex(value, 6, 4) : text}
         </span>
-        {!shown && <span className="sr-only">hidden</span>}
+        {!shown && <span className="sr-only">{t.hidden}</span>}
       </dd>
     </div>
   );

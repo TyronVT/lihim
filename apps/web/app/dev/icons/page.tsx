@@ -18,6 +18,19 @@ const BUTTONS: { icon: IconName; label: string; variant: "primary" | "secondary"
   { icon: "retry", label: "Try again", variant: "secondary" },
   { icon: "signOut", label: "Sign out", variant: "secondary" },
   { icon: "leave", label: "Leave group", variant: "destructive" },
+  { icon: "deposit", label: "Deposit", variant: "primary" },
+  { icon: "proposePayment", label: "Propose a payment", variant: "primary" },
+  { icon: "review", label: "Review the payment", variant: "primary" },
+  { icon: "seal", label: "Seal my vote", variant: "primary" },
+  { icon: "reveal", label: "Reveal my vote", variant: "primary" },
+  { icon: "pay", label: "Pay now", variant: "primary" },
+  { icon: "settingsChange", label: "Propose new settings", variant: "secondary" },
+  { icon: "edit", label: "Change the payment", variant: "secondary" },
+  { icon: "wallet", label: "Connect wallet", variant: "secondary" },
+  { icon: "switchAccount", label: "Change the account", variant: "secondary" },
+  { icon: "disconnect", label: "Disconnect", variant: "secondary" },
+  { icon: "upload", label: "Load the backup file", variant: "secondary" },
+  { icon: "cancelVote", label: "Vote to cancel", variant: "destructive" },
 ];
 
 /** Contact sheet for the Lihim line icons (design/ICONS.md). Hidden in production unless dev routes are on. */
@@ -27,7 +40,7 @@ export default function DevIconsPage() {
     <main id="main" className="mx-auto flex max-w-[1200px] flex-col gap-10 p-8 text-text-1">
       <h1 className="text-title">Lihim line icons ({NAMES.length})</h1>
 
-      <section aria-label="All icons at 20, 24 and 48 px" className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+      <section aria-label="All icons at 48, 24, 20 and 16 px" className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
         {NAMES.map((n) => (
           <div key={n} data-icon={n} className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
             <div className="flex items-end gap-4">
@@ -61,8 +74,7 @@ export default function DevIconsPage() {
 
       <section aria-label="Buttons" className="flex max-w-[560px] flex-col gap-3">
         {BUTTONS.map((b) => (
-          <Button key={b.label} variant={b.variant}>
-            <Icon icon={b.icon} />
+          <Button key={b.label} variant={b.variant} icon={b.icon}>
             {b.label}
           </Button>
         ))}

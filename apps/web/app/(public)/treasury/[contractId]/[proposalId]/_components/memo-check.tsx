@@ -1,72 +1,102 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Card, HashChip, Icon, Section, TextArea } from "@/components";
-import { treasuryCopy } from "@/lib/treasury/copy";
-import { memoFragment, memoFromFragment, memoHash } from "@/lib/treasury/memo";
+import { Button, HashChip, Icon, Panel, TextArea } from "@/components";
 import { cn } from "@/lib/cn";
+import { treasuryCopy } from "@/lib/treasury/copy";
+import { memoFragment } from "@/lib/treasury/memo";
+import { MemoText } from "../../../_components/memo-text";
+import { Point } from "../../../_components/point";
 import { ShareLink } from "../../../_components/share-link";
+import type { MemoCheckState } from "./use-memo-check";
 
 const copy = treasuryCopy.proposal.memo;
 const share = treasuryCopy.payment;
 
-function onHashChange(notify: () => void) {
-  window.addEventListener("hashchange", notify);
-  return () => window.removeEventListener("hashchange", notify);
-}
+export const MEMO_ID = "memo";
 
-const toHex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-
-/** Checks a memo text, from the link or typed in, against the hash in the contract. */
-export function MemoCheck({ hash }: { hash: Uint8Array }) {
-  const fragment = useSyncExternalStore(onHashChange, () => window.location.hash, () => "");
-  const linked = memoFromFragment(fragment);
-  const [typed, setTyped] = useState<string | null>(null);
-  const expected = toHex(hash);
-  const matches = (text: string) => toHex(memoHash(text)) === expected;
-  const text = typed ?? linked ?? "";
-  const known = [linked, text].find((memo) => memo && matches(memo));
+/** What the proposal is for: the text, if the link or the field has it, or how to get it. */
+export function MemoCheck({ memo: { expected, linked, text, setTyped, known } }: { memo: MemoCheckState }) {
+  const [asked, setAsked] = useState(false);
   const path = usePathname();
+  const fromLink = known !== null && known === linked;
+  const field = asked || linked !== null;
 
   return (
-    <Section title={copy.title}>
-      <Card className="flex flex-col gap-4">
-        {linked && matches(linked) ? (
+    <Panel title={copy.title}>
+      <div id={MEMO_ID} tabIndex={-1} className="flex scroll-mt-24 flex-col gap-4 outline-none">
+        {fromLink ? (
           <div className="flex flex-col gap-2">
-            <p className="text-label text-text-2">{copy.fromLink}</p>
-            <p className="text-body break-words whitespace-pre-wrap text-text-1">{linked}</p>
+            <MemoText text={known} />
             <Verdict matches />
           </div>
         ) : (
-          <div className="flex flex-col gap-2">
-            <TextArea label={copy.label} hint={copy.hint} value={text} onChange={(event) => setTyped(event.target.value)} />
-            {text && <Verdict matches={matches(text)} />}
-          </div>
+          <>
+            {linked === null && !known && <Point title={copy.missingTitle}>{copy.missing}</Point>}
+            {field ? (
+              <CheckField text={text} onChange={setTyped} matches={known !== null} focus={asked} />
+            ) : (
+              <Button variant="secondary" icon="verify" onClick={() => setAsked(true)}>
+                {copy.check}
+              </Button>
+            )}
+          </>
         )}
-        <div className="flex flex-col gap-1">
-          <p className="text-label text-text-2">{copy.hash}</p>
-          <HashChip value={expected} label={copy.hash} />
-          <p className="text-caption text-text-3">{copy.explain}</p>
-        </div>
         {known && (
           <div className="flex flex-col gap-3 border-t border-border pt-4">
-            <div className="flex flex-col gap-1">
-              <p className="text-heading text-text-1">{share.shareTitle}</p>
-              <p className="text-label text-text-2">{share.shareBody}</p>
-            </div>
+            <p className="text-label font-normal text-text-2">{share.shareBody}</p>
             <ShareLink path={path + memoFragment(known)} label={share.copyLink} />
           </div>
         )}
-      </Card>
-    </Section>
+        <details className="group -mb-2 border-t border-border">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 text-label text-text-2 pressable-row hover:text-text-1 [&::-webkit-details-marker]:hidden">
+            {copy.details}
+            <Icon icon="chevronDown" className="group-open:rotate-180" />
+          </summary>
+          <div className="flex flex-col gap-1 pb-3">
+            <p className="text-label text-text-2">{copy.hash}</p>
+            <HashChip value={expected} label={copy.hash} />
+            <p className="text-caption text-text-3">{copy.explain}</p>
+          </div>
+        </details>
+      </div>
+    </Panel>
+  );
+}
+
+const PAUSE_MS = 600;
+
+/** A text that matches says so at once. One that does not waits until the person stops typing. */
+function CheckField({ text, onChange, matches, focus }: { text: string; onChange: (text: string) => void; matches: boolean; focus: boolean }) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [checked, setChecked] = useState(text);
+  useEffect(() => {
+    const timer = setTimeout(() => setChecked(text), PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [text]);
+  useEffect(() => {
+    if (focus) field.current?.focus();
+  }, [focus]);
+  return (
+    <div className="flex flex-col gap-2">
+      <TextArea
+        ref={field}
+        label={copy.label}
+        hint={copy.hint}
+        value={text}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={() => setChecked(text)}
+      />
+      <div className="min-h-6">{text && (matches || checked === text) && <Verdict matches={matches} />}</div>
+    </div>
   );
 }
 
 function Verdict({ matches }: { matches: boolean }) {
   return (
-    <p role="status" className={cn("flex items-start gap-2 text-label", matches ? "text-success" : "text-danger")}>
-      <Icon icon={matches ? "success" : "alert"} className="shrink-0" />
+    <p role="status" className="flex animate-fade-in items-start gap-2 text-label text-text-1">
+      <Icon icon={matches ? "success" : "alert"} className={cn("shrink-0", matches ? "text-success" : "text-danger")} />
       {matches ? copy.matches : copy.differs}
     </p>
   );

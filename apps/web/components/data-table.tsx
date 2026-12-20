@@ -37,11 +37,8 @@ export interface DataTableProps<T> {
   sort?: SortState | null;
   onSortChange?: (sort: SortState) => void;
   defaultSort?: SortState | null;
-  /**
-   * Scroll inside the panel past this height (L9: "scrolls inside its panel past 20 rows"),
-   * with the header sticky inside it. Omit to let the page scroll (header sticks to the viewport top).
-   */
-  maxHeight?: string;
+  /** Show only the first rows, after the sort. For a "Show more" button below the table. */
+  limit?: number;
   /** Shown in a single full-width row when `rows` is empty. */
   empty?: ReactNode;
   /** Monospace + tabular body (L9 receipts). */
@@ -53,7 +50,7 @@ export interface DataTableProps<T> {
  * Table with column headers for the L4 roster and L9 answers at ≥ lg (lihim-UIUX-SPEC.md §3:
  * "Lists → Table with column headers"). Sortable headers are buttons with `aria-sort` on the
  * <th>; the header row is sticky; rows get a --surface-raised hover (120 ms) and carry
- * `group/row`, so an actions cell can use REVEAL_ON_ROW_HOVER (components/shell-classes.ts).
+ * `group/row`, so a quiet control in a row can get stronger with it (the `…` on L4).
  * No avatars or initials anywhere (design rule).
  */
 export function DataTable<T>({
@@ -65,7 +62,7 @@ export function DataTable<T>({
   sort: sortProp,
   onSortChange,
   defaultSort = null,
-  maxHeight,
+  limit,
   empty,
   mono,
   className,
@@ -97,15 +94,8 @@ export function DataTable<T>({
 
   return (
     <div
-      className={cn(
-        "rounded-lg border border-border bg-surface shadow-raised",
-        // clip (not hidden) keeps the sticky header working against the page scroll.
-        maxHeight ? "overflow-auto" : "overflow-clip",
-        className,
-      )}
-      style={maxHeight ? { maxHeight } : undefined}
-      // A scrollable panel must be reachable by keyboard to scroll it.
-      tabIndex={maxHeight ? 0 : undefined}
+      // clip (not hidden) keeps the sticky header working against the page scroll.
+      className={cn("overflow-clip rounded-lg border border-border bg-surface shadow-raised", className)}
     >
       <table className={cn("w-full border-separate border-spacing-0 text-left", mono && "font-mono tabular")}>
         <caption className={cn(captionVisible ? "px-4 pt-3 pb-2 text-left font-sans text-caption text-text-3" : "sr-only")}>{caption}</caption>
@@ -121,7 +111,7 @@ export function DataTable<T>({
                   aria-sort={ariaSort}
                   style={c.width ? { width: c.width } : undefined}
                   className={cn(
-                    "sticky top-0 z-10 h-11 border-b border-border bg-surface px-4 font-sans text-overline font-medium text-text-3 uppercase",
+                    "sticky top-0 z-10 h-11 border-b border-border bg-surface px-4 font-sans text-caption font-medium text-text-2",
                     c.align === "end" && "text-right",
                   )}
                 >
@@ -130,14 +120,14 @@ export function DataTable<T>({
                       type="button"
                       onClick={() => toggle(c.key)}
                       className={cn(
-                        "-mx-2 inline-flex min-h-9 items-center gap-1 rounded-sm px-2 uppercase transition-colors duration-fast hover:text-text-1",
+                        "-mx-2 inline-flex min-h-11 items-center gap-1 rounded-sm px-2 pressable-row hover:text-text-1",
                         active && "text-text-1",
                       )}
                     >
                       {c.header}
                       <Icon
                         icon={active ? (sort!.direction === "ascending" ? "arrowUp" : "arrowDown") : "chevronsUpDown"}
-                        size={14}
+                        size={16}
                         className="shrink-0"
                       />
                     </button>
@@ -157,7 +147,7 @@ export function DataTable<T>({
               </td>
             </tr>
           ) : (
-            sorted.map((row, i) => (
+            sorted.slice(0, limit).map((row, i) => (
               <tr key={rowKey(row)} className="group/row transition-colors duration-fast hover:bg-surface-raised">
                 {columns.map((c) => (
                   <td

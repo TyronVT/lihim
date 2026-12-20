@@ -8,11 +8,14 @@ const twMerge = extendTailwindMerge({
   extend: {
     theme: {
       spacing: ["gutter", "card", "card-gap", "section"],
+      radius: ["xs", "sm", "md", "lg"],
     },
     classGroups: {
       "font-size": [
-        { text: ["display", "title", "heading", "body", "label", "caption", "mono", "overline"] },
+        { text: ["number", "display", "title", "heading", "button", "body", "label", "caption", "mono"] },
       ],
+      // Both set the whole transition, so the last one wins.
+      transition: ["pressable", "pressable-row"],
     },
   },
 });

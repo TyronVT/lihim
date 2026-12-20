@@ -2,7 +2,8 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { describeSettings } from "@/lib/treasury/describe";
-import { NEW_TREASURY, parseSettings, settingsWarnings, toInput, type SettingsInput } from "@/lib/treasury/settings";
+import { amountError } from "@/lib/treasury/payment";
+import { NEW_TREASURY, parseSettings, settingsWarnings, toInput, withCounts, type SettingsInput } from "@/lib/treasury/settings";
 
 const refused = treasuryCopy.errors.contract;
 const t = treasuryCopy.settings;
@@ -40,10 +41,7 @@ describe("parseSettings", () => {
   });
 
   it("wants 2 to 20 different members", () => {
-    expect(errorsOf({ members: [a, "", ""], threshold: "1", cancel_quorum: "1" })).toEqual({
-      "member-1": refused[300],
-      "member-2": refused[300],
-    });
+    expect(errorsOf({ members: [a, "", ""], threshold: "1", cancel_quorum: "1" })).toEqual({ "member-1": t.memberMissing });
     expect(errorsOf({ members: [a], threshold: "1", cancel_quorum: "1" })).toEqual({ "member-0": refused[300] });
     expect(errorsOf({ members: accounts.slice(0, 20) })).toBeNull();
     expect(errorsOf({ members: accounts })).toEqual({ "member-20": refused[300] });
@@ -53,16 +51,17 @@ describe("parseSettings", () => {
 
   it("wants quorums between 1 and the number of members", () => {
     for (const count of ["", "0", "4", "-1", "1.5", "x"]) {
-      expect(errorsOf({ threshold: count })).toEqual({ threshold: refused[302] });
-      expect(errorsOf({ cancel_quorum: count })).toEqual({ cancel_quorum: refused[303] });
+      expect(errorsOf({ threshold: count })).toEqual({ threshold: t.invalidQuorum(3) });
+      expect(errorsOf({ cancel_quorum: count })).toEqual({ cancel_quorum: t.invalidQuorum(3) });
     }
     expect(errorsOf({ threshold: "3", cancel_quorum: "1" })).toBeNull();
   });
 
   it("wants a cap above zero", () => {
-    for (const spend_cap of ["", "0", "0.0", "-1", "1,000", "0.00000001"]) {
-      expect(errorsOf({ spend_cap })).toEqual({ spend_cap: t.invalidCap });
+    for (const spend_cap of ["", "0", "0.0", "-1", "1,00", "0.00000001"]) {
+      expect(errorsOf({ spend_cap })).toEqual({ spend_cap: amountError(spend_cap) });
     }
+    expect(parseSettings(input({ spend_cap: "1,000" })).settings!.config.spend_cap).toBe(1000_0000000n);
     expect(errorsOf({ spend_cap: "0.0000001" })).toBeNull();
   });
 
@@ -81,7 +80,7 @@ describe("parseSettings", () => {
   it("wants a contract as the token, and lists errors in the order of the form", () => {
     expect(errorsOf({ token: a })).toEqual({ token: t.invalidToken });
     const errors = parseSettings({ ...NEW_TREASURY, token: "", expiry: { count: "", unit: "d" } }).errors!;
-    expect(Object.keys(errors)).toEqual(["member-0", "member-1", "member-2", "threshold", "cancel_quorum", "token", "spend_cap", "expiry"]);
+    expect(Object.keys(errors)).toEqual(["member-0", "threshold", "cancel_quorum", "token", "spend_cap", "expiry"]);
   });
 });
 
@@ -107,6 +106,25 @@ it("describeSettings uses plain words", () => {
     "Time to vote: 1 day",
     "Time to reveal votes: 1 day",
     "Delay after approval: 1 day",
-    "Expiry: 7 days after the delay",
+    "Time to pay: 7 days after the delay",
   ]);
+});
+
+describe("withCounts", () => {
+  const counts = (change: Partial<SettingsInput>) => {
+    const { threshold, cancel_quorum } = withCounts(input(change));
+    return [threshold, cancel_quorum];
+  };
+
+  it("starts with more than half of the members, and follows them until someone sets a count", () => {
+    const unset = { threshold: "", cancel_quorum: "" };
+    expect(counts({ ...unset, members: ["", "", ""] })).toEqual(["2", "2"]);
+    expect(counts({ ...unset, members: [a, b] })).toEqual(["2", "2"]);
+    expect(counts({ ...unset, members: [a, b, c, "x"] })).toEqual(["3", "3"]);
+  });
+
+  it("is never more than the members", () => {
+    expect(counts({ members: [a, b, ""] })).toEqual(["2", "2"]);
+    expect(counts({})).toEqual(["2", "3"]);
+  });
 });

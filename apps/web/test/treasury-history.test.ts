@@ -39,4 +39,5 @@ test("every event type has its own sentence, and an unknown one does not break",
   const sentences = [deposit(25_000_000n), proposed(1n), executed(1n), ...rest].map((event) => describeEvent(event, "XLM"));
   expect(new Set(sentences).size).toBe(11);
   expect(sentences[0]).toBe("GAAA…WXYZ deposited 2.5 XLM.");
+  expect(describeEvent(deposit(12_345_678_901_234_567n), "XLM")).toBe("GAAA…WXYZ deposited 1,234,567,890.1234567 XLM.");
 });

@@ -34,7 +34,7 @@ export function ListRow({ title, meta, status, leading, trailing, href, prefetch
     <>
       {leading}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="line-clamp-2 text-body font-medium break-words text-text-1">{title}</span>
+        <span className="line-clamp-2 text-body font-medium wrap-anywhere text-text-1">{title}</span>
         {status ? (
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-text-2">
             {status}
@@ -49,7 +49,7 @@ export function ListRow({ title, meta, status, leading, trailing, href, prefetch
   );
   const cls = cn(
     "flex min-h-14 w-full items-center gap-3 rounded-lg border border-border bg-surface px-4 py-3 text-left shadow-raised",
-    (href || onClick) && "transition-colors duration-fast hover:bg-surface-raised",
+    (href || onClick) && "pressable-row hover:bg-surface-raised",
     className,
   );
   if (href)

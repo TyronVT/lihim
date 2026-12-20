@@ -15,7 +15,7 @@ through `Icon` / `Icons` in `apps/web/components/icons.tsx`. Contact sheet:
 | Rule | Value |
 |---|---|
 | Canvas | `viewBox="0 0 24 24"`. Live area 2–22. Optical padding: round shapes may touch 1.5–22.5. |
-| Stroke | `currentColor`, 1.75 default (callers may pass another width), `round` caps and joins. |
+| Stroke | `currentColor`, 1.5 default (callers may pass another width), `round` caps and joins. |
 | Fill | None. One exception: dots (eyes, an "i" dot) are `<circle r="1" fill="currentColor" stroke="none">`. |
 | Corners | Rectangles use `rx="3"` (Lucide uses 2): a little softer. Inner corners of paths use radius ≥ 1.5. |
 | Geometry | Snap to the 0.5 grid. Prefer whole-pixel centres for horizontals and verticals, so 20 px renders crisply. |
@@ -42,10 +42,11 @@ through `Icon` / `Icons` in `apps/web/components/icons.tsx`. Contact sheet:
 
 - A lock or padlock for "anonymous" or "private". A lock promises encrypted
   content, which is a different claim (lihim-DESIGN.md → Iconography).
-- Crypto imagery: chains, coins, blocks, wallets, hexagon nodes.
+- Crypto imagery: chains, coins, blocks, hexagon nodes. One exception: `wallet`, only in the
+  treasury, where the member connects a real wallet app and no other word or picture is honest.
 - A copy of a Lucide path. Same metaphor is fine; the geometry must be our own.
 
-## Inventory (43 icons)
+## Inventory (68 names)
 
 Name = key in `Icons`. "Where" lists the main uses; the placement step may add
 more where the same meaning appears.
@@ -62,7 +63,7 @@ more where the same meaning appears.
 | `warning` | `Warning` | Small-group / caution | Rounded triangle with a short stroke and a dot | Warning notices, small-group alert |
 | `copy` | `Copy` | Copy text | Two offset slips, back one only drawn where it shows | Hash chips, Copy link |
 | `verify` | `Verify` | Check the public record | Magnifier lens (gap) with a small tick inside the lens | Verify links, L9 entry points |
-| `invite` | `Invite` | Invite link | Two open links (oval loops) joined at an angle, drawn as two hooks, not chain links | Invite link button, invite notices |
+| `invite` | `Invite` | Invite link | Two open links (oval loops) joined at an angle, drawn as two hooks, not chain links | **Invite members**, invite notices |
 | `treasury` | `Treasury` | Treasury area (shared funds, not anonymous) | Building front: roof with the gap at upper right, three columns, base line. Never a coin or a wallet | Sidebar, Home footer row |
 
 ### Major actions (new, go on primary and secondary buttons) — `glyphs/account.tsx` and `glyphs/actions.tsx`
@@ -75,7 +76,7 @@ more where the same meaning appears.
 | `settings` | `Settings` | account | Settings link (sidebar, footer row) | Gear with 6 rounded teeth and a hollow centre, not Lucide's cog outline |
 | `alerts` | `Alerts` | account | **Turn on alerts**, alerts card, Settings alerts row | Bell with a soft shoulder, clapper as a short arc below |
 | `groups` | `Groups` | account | **Your groups** (top bar), home links, back to groups | Three stacked rounded cards, offset, front one whole |
-| `createGroup` | `CreateGroup` | account | **Create group**, sidebar "New group" | Two hoods (as `members`) with a plus at the lower right |
+| `createGroup` | `CreateGroup` | account | **Create group** (Home, sidebar, L1) | Two hoods (as `members`) with a plus at the lower right |
 | `join` | `Join` | account | **Join group**, **Open group** after joining | Doorway (gap) with an arrow entering from the left |
 | `send` | `Send` | actions | **Send answer** | Ballot slip being pushed up into a slot: slot line on top, slip with an up arrow |
 | `newPoll` | `NewPoll` | actions | **New poll** (L3 header and actions) | Ballot slip with a plus in its upper right corner |
@@ -88,20 +89,41 @@ more where the same meaning appears.
 | `results` | `Results` | actions | **See results**, results links | Three horizontal bars of different lengths from a baseline at the left (Lihim results are horizontal bars) |
 | `external` | `External` | actions | "See it on Stellar" and other outside links | Slip (gap at upper right) with an arrow leaving through the gap |
 
+### Treasury — `glyphs/treasury.tsx`
+
+Money shares one ring (r 9, gap at half past one): **in points down, out points up**.
+
+| Name | Export | Button(s) | Drawing |
+|---|---|---|---|
+| `deposit` | `Deposit` | **Deposit** | The ring with a down arrow |
+| `pay` | `Pay` | **Pay now** | The ring with an up arrow |
+| `proposePayment` | `ProposePayment` | **Propose a payment** | `pay`, smaller, with the plus of `createGroup` |
+| `review` | `Review` | **Review the payment**, review steps | Tall slip (14 × 17, `rx 3`) with a line and a tick |
+| `cancelVote` | `CancelVote` | **Vote to cancel** | The same slip with a cross |
+| `seal` | `Seal` | **Seal my vote** | Closed envelope with a round wax seal. Never a lock |
+| `reveal` | `Reveal` | **Reveal my vote** | The eye of `anonymous`, open, with no slash |
+| `approve` | `Success` | Approve choice | Shares the drawing of `success` |
+| `reject` | `Reject` | Reject choice | The ring with a cross |
+| `settingsChange` | `SettingsChange` | **Propose new settings**, apply settings | Two sliders at different places |
+| `wallet` | `Wallet` | **Connect wallet** | Wallet with a clasp (see the exception above) |
+| `disconnect` | `Disconnect` | **Disconnect** | Plug out of its socket |
+| `switchAccount` | `SwitchAccount` | **Change the account** | Two opposite arrows |
+| `open` | `Join` | **Open** a treasury | Shares the drawing of `join` |
+
 ### UI glyphs — `glyphs/ui.tsx`
 
 Simple and open, no gap trait. Arrow arms ≈ 4 px.
 
 | Name | Export | Use |
 |---|---|---|
-| `arrowLeft` | `ArrowLeft` | Back (app bar, shell header) |
+| `arrowLeft` | `ArrowLeft` | Back (app bar, shell header), "Back to group" |
 | `arrowRight` | `ArrowRight` | "Go to group", forward links |
 | `arrowUp` | `ArrowUp` | Sort ascending |
 | `arrowDown` | `ArrowDown` | Sort descending |
-| `chevronRight` | `ChevronRight` | List rows, footer rows |
+| `chevronRight` | `ChevronRight` | List rows, footer rows, the anonymity banner |
 | `chevronDown` | `ChevronDown` | Group switcher, expanders |
 | `chevronsUpDown` | `ChevronsUpDown` | Sortable column, not sorted |
-| `plus` | `Plus` | Add option, stepper, New group |
+| `plus` | `Plus` | Add option, stepper |
 | `minus` | `Minus` | Stepper |
 | `close` | `Close` | Sheet close, remove option |
 | `check` | `Check` | Chosen option, saved |
@@ -109,31 +131,37 @@ Simple and open, no gap trait. Arrow arms ≈ 4 px.
 | `alert` | `Alert` | Circle (gap) with a stroke and dot: error, didn't open |
 | `info` | `Info` | Circle (gap) with a dot and stroke: info notices |
 | `more` | `More` | Overflow menu: three dots in a row (dots may be filled circles r 1.25) |
+| `menu` | `Menu` | Pages of an area on a phone: three lines, the last one short |
+| `edit` | `Edit` | **Change**: change a value or go back to a form |
+| `undo` | `Undo` | Undo in a toast, reset |
+| `download` / `upload` | `Download` / `Upload` | Save or load a file: one tray, arrow down or up |
+| `spinner` | `Spinner` | Three quarters of a ring. Only `Button` uses it |
+| `sun` / `moon` / `system` | `Sun` / `Moon` / `System` | Theme: light, dark, like the device. `system` is also "Client and SDK" on the landing page |
+| `list` / `rating` | `List` / `Rating` | Poll types: one choice, rating 1 to 5 (bars, no stars) |
 
 ## Placement rules
 
-- Buttons that start or commit something carry a **leading** icon: the major
-  actions above. Text buttons (ghost "New here? Create an account") stay text
-  only. Loading labels drop the icon (the Button already swaps its children).
+- Every button carries a **leading** icon (`<Button icon>`). While the button is
+  busy, a spinner takes the place of the icon.
+- A segment that is a thing (poll type, theme) has an icon. It goes above the word when
+  there is no room, and never goes away. Segments that are only values (1 day, 3 days, 25,
+  50) have none: the same clock on each one says nothing.
 - One icon per button. Icon-only buttons need a label (`aria-label`), as now.
-- Icon size: 20 in buttons and rows, 24 in the app bar, 16 in chips and inline
-  links, 14 in pills.
+- Icon size: 20 in buttons and rows, 24 in the app bar, 16 in chips, status
+  words and inline links. Nothing smaller.
 - Icons are decorative next to words (`aria-hidden`). Status is never icon
   only.
 
 ### Placement exceptions (as shipped)
 
-- **Turn off this link** is a ghost button but carries `linkOff`: it is a
-  destructive commit, and the inventory names it.
 - **See it on Stellar** (L9 footnote) puts `external` *after* the words at
   14 px, to match the small footnote text. Every other inline link icon leads at
   16 px.
-- Expanders ("Show all N answers", group switcher, removed members) keep a
-  trailing or leading chevron that rotates; that is a state cue, not a second
-  action icon.
-- No icon (nothing in the inventory fits): "Discard" (opening row menu),
-  "Edit" (review sheet), "Not now", "Show more", "Back to group" / "All groups"
-  text links.
+- Expanders keep a chevron that rotates; that is a state cue, not a second action icon.
+  In a button ("Show all N answers" on L9) it is before the words, as in each button. On a
+  heading or a title (removed members, group switcher) it is after them.
+- For the buttons that had no icon: "Change" `edit`, "Not now" `close`, "Show more"
+  `chevronDown`, "Discard" `close`, "Back to group" / "All groups" `arrowLeft`.
 
 ## Review status and known weak spots
 
@@ -164,6 +192,4 @@ Still weak (revisit before 1.0):
 4. **`results`** can read as a text-align icon at 16 px.
 5. **`settings`** teeth are slightly uneven after snapping (visible at 48 px and
    up). Small chevrons and the `more` dots are light at 16 px.
-6. Not checked by eye in the running app yet: the FocusedTopBar "Sign in" /
-   "Your groups" button is ~28 px wider with its icon; confirm it fits at
-   360 px.
+6. **`seal`** and **`settingsChange`** get dense at 16 px. Use them at 20 and up.

@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { formatAmount, send } from "@lihim/treasury";
-import { Button, Card, Icon, Notice, Section, TextArea, TextField, notify } from "@/components";
+import { Amount, Button, Card, Notice, Panel, notify } from "@/components";
 import { openTreasury } from "@/lib/treasury/client";
 import { treasuryCopy } from "@/lib/treasury/copy";
+import { useDraft } from "@/lib/treasury/draft";
 import { memoFragment, memoHash } from "@/lib/treasury/memo";
 import {
+  amountText,
   amountWarnings,
   parsePayment,
   recipientWarnings,
@@ -19,35 +21,42 @@ import {
 import { untilReadable } from "@/lib/treasury/proposals";
 import { treasuryRoutes } from "@/lib/treasury/routes";
 import { useTreasury } from "@/lib/treasury/treasury-context";
-import { useTx } from "@/lib/treasury/use-tx";
+import { useTx, type Tx } from "@/lib/treasury/use-tx";
 import { useWallet } from "@/lib/treasury/wallet";
+import { AddressField } from "../../../_components/address-field";
+import { AmountField } from "../../../_components/amount-field";
+import { focusField } from "../../../_components/focus-field";
+import { FormActions } from "../../../_components/form-actions";
+import { MemoField, MemoText } from "../../../_components/memo-text";
+import { Point } from "../../../_components/point";
 import { StaleNotice } from "../../../_components/stale-notice";
 import { TreasuryScreen } from "../../../_components/treasury-screen";
 import { TxNotice } from "../../../_components/tx-notice";
+import { useReview } from "../../../_components/use-review";
 import { WalletButton } from "../../../_components/wallet-button";
 
 const t = treasuryCopy.payment;
 const idOf = (key: keyof PaymentInput) => `payment-${key}`;
+const EMPTY: PaymentInput = { recipient: "", amount: "", memo: "" };
 
 /** Form, then review. What was typed stays until the proposal exists; then its own page opens. */
 export function ProposePayment() {
   const router = useRouter();
   const { contractId, status, token, reload } = useTreasury();
   const wallet = useWallet();
-  const tx = useTx();
-  const [input, setInput] = useState<PaymentInput>({ recipient: "", amount: "", memo: "" });
-  const [review, setReview] = useState<{ payment: Payment; recipient: PaymentWarning[] } | null>(null);
-
-  // Each step replaces the last one, so take the keyboard and the screen reader to it.
-  const step = review ? "review" : "form";
-  const shownStep = useRef(step);
-  const content = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (shownStep.current === step) return;
-    shownStep.current = step;
-    content.current?.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
-  }, [step]);
+  const [input, setInput, clearInput] = useDraft(`payment:${contractId}`, EMPTY);
+  // Also for a result that comes after a reload of this page. The memo is still in the draft.
+  const open = (id: unknown) => {
+    reload();
+    setTimeout(reload, 5_000); // the RPC node that answers the first read can be one ledger behind
+    notify.success(t.done);
+    router.replace(treasuryRoutes.proposal(contractId, id as bigint) + memoFragment(input.memo));
+    clearInput();
+  };
+  const tx = useTx(`propose:${contractId}`, open);
+  // After "done", the next page is loading: a second click must not send a second proposal.
+  const busy = tx.busy || tx.state.status === "done";
+  const { review, show, back, content } = useReview<{ payment: Payment; recipient: PaymentWarning[] }>(busy, tx.reset);
 
   const propose = async ({ recipient, amount, memo }: Payment) => {
     const sent = await tx.run(async (signer) => {
@@ -56,26 +65,20 @@ export function ProposePayment() {
       await untilReadable(contractId, sent.result);
       return sent;
     });
-    reload();
-    setTimeout(reload, 5_000); // the same lag, for the list of proposals
-    if (!sent) {
-      content.current?.focus({ preventScroll: true }); // the button that had it was disabled
-      return;
-    }
-    notify.success(t.done);
-    router.push(treasuryRoutes.proposal(contractId, sent.result) + memoFragment(memo));
+    if (sent) open(sent.result);
+    else content.current?.focus({ preventScroll: true }); // the button that had it was disabled
   };
 
-  // After "done", the next page is loading: a second click must not send a second proposal.
-  const busy = tx.state.status === "pending" || tx.state.status === "done";
   const isMember = wallet.signer !== null && status.members.includes(wallet.signer.address);
+  const home = { href: treasuryRoutes.home(contractId), label: treasuryCopy.proposal.back };
 
   return (
     <TreasuryScreen
       title={t.title}
-      description={t.description}
-      back={{ href: treasuryRoutes.home(contractId), label: treasuryCopy.proposal.back }}
+      description={review ? undefined : t.description}
+      back={review && !busy ? { href: treasuryRoutes.proposePayment(contractId), label: t.edit, onBack: back } : home}
       width="form"
+      withFooter={isMember || busy}
     >
       <div ref={content} tabIndex={-1} className="flex flex-col gap-section outline-none">
         {!isMember && !busy ? (
@@ -90,72 +93,61 @@ export function ProposePayment() {
         ) : review ? (
           <>
             <StaleNotice />
-            <Section title={t.reviewTitle}>
-              <Card>
-                <dl className="flex flex-col gap-4">
-                  <Row label={t.amountRow}>
-                    {formatAmount(review.payment.amount)} {token.code}
+            <Panel
+              title={t.reviewTitle}
+              action={
+                <Button variant="ghost" block={false} icon="edit" className="-mr-4" aria-label={t.edit} onClick={back} disabled={busy}>
+                  {t.editShort}
+                </Button>
+              }
+            >
+              <dl className="flex flex-col gap-4">
+                <Row label={t.amount}>
+                  <Amount size="number" value={formatAmount(review.payment.amount)} unit={token.code} />
+                </Row>
+                <Row label={t.recipient}>
+                  <span className="font-mono text-mono break-all">{review.payment.recipient}</span>
+                </Row>
+                <Row label={t.memo}>
+                  <MemoText text={review.payment.memo} />
+                </Row>
+                {wallet.address && (
+                  <Row label={t.proposer}>
+                    <span className="font-mono text-mono break-all">{wallet.address}</span>
                   </Row>
-                  <Row label={t.recipient}>
-                    <span className="font-mono text-label break-all">{review.payment.recipient}</span>
-                  </Row>
-                  <Row label={t.memo}>
-                    <span className="whitespace-pre-wrap">{review.payment.memo}</span>
-                  </Row>
-                  {wallet.address && (
-                    <Row label={t.proposer}>
-                      <span className="font-mono text-label break-all">{wallet.address}</span>
-                    </Row>
-                  )}
-                </dl>
-              </Card>
-              {[...amountWarnings(review.payment.amount, status), ...review.recipient].map((key) => (
-                <Notice key={key} tone="warning" title={t.warnings[key].title}>
-                  {t.warnings[key].body}
-                </Notice>
-              ))}
-              <Notice title={t.publicTitle}>{t.publicBody}</Notice>
-            </Section>
-
-            <div className="flex flex-col gap-3">
-              <TxNotice state={tx.state} />
-              {tx.state.status === "failed" && tx.state.uncertain && (
-                <div className="flex flex-col">
-                  <p className="text-body text-text-1">{t.uncertain}</p>
-                  {/* A new tab, so that the memo typed here is not lost. */}
-                  <a
-                    href={treasuryRoutes.home(contractId)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-12 items-center gap-1 self-start text-label text-text-1 underline underline-offset-4"
-                  >
-                    {t.openTreasury}
-                    <Icon icon="external" size={14} />
-                  </a>
-                </div>
-              )}
-              <Button onClick={() => void propose(review.payment)} loading={busy} loadingLabel={treasuryCopy.tx.pendingLabel}>
+                )}
+              </dl>
+            </Panel>
+            <Panel title={t.beforeTitle}>
+              <div className="flex flex-col gap-4">
+                {[...amountWarnings(review.payment.amount, status), ...review.recipient].map((key) => (
+                  <Point key={key} tone="warning" title={t.warnings[key].title}>
+                    {t.warnings[key].body}
+                  </Point>
+                ))}
+                <Point title={t.publicTitle}>{t.publicBody}</Point>
+              </div>
+            </Panel>
+            <FormActions notice={<TxNotice state={tx.state} />}>
+              <Button
+                icon="send"
+                onClick={() => void propose(review.payment)}
+                disabled={tx.state.status === "checking"}
+                loading={busy && tx.state.status !== "checking"}
+                loadingLabel={treasuryCopy.tx.pendingLabel}
+              >
                 {t.submit}
               </Button>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  tx.reset();
-                  setReview(null);
-                }}
-                disabled={busy}
-              >
-                {t.edit}
-              </Button>
-            </div>
+            </FormActions>
           </>
         ) : (
           <PaymentForm
             value={input}
             onChange={setInput}
+            tx={tx}
             onSubmit={(payment, recipient) => {
               reload(); // the warnings compare with the balance and the cap of now
-              setReview({ payment, recipient });
+              show({ payment, recipient });
             }}
           />
         )}
@@ -167,13 +159,16 @@ export function ProposePayment() {
 function PaymentForm({
   value,
   onChange,
+  tx,
   onSubmit,
 }: {
   value: PaymentInput;
   onChange: (value: PaymentInput) => void;
+  /** One from before a reload can still be on its way. */
+  tx: Tx;
   onSubmit: (payment: Payment, recipient: PaymentWarning[]) => void;
 }) {
-  const { contractId, token } = useTreasury();
+  const { contractId, status, token } = useTreasury();
   const [showErrors, setShowErrors] = useState(false);
   const [checking, setChecking] = useState(false);
   const errors: PaymentErrors = (showErrors && parsePayment(value, contractId).errors) || {};
@@ -184,7 +179,7 @@ function PaymentForm({
     const { payment, errors: found } = parsePayment(value, contractId);
     if (!payment) {
       setShowErrors(true);
-      document.getElementById(idOf(Object.keys(found)[0] as keyof PaymentInput))?.focus();
+      focusField(idOf(Object.keys(found)[0] as keyof PaymentInput));
       return;
     }
     setChecking(true);
@@ -193,38 +188,30 @@ function PaymentForm({
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)}>
-      <fieldset disabled={checking} className="flex min-w-0 flex-col gap-5">
-        <TextField
+      <fieldset disabled={checking || tx.busy} className="flex min-w-0 flex-col gap-5">
+        <AddressField
           id={idOf("recipient")}
           label={t.recipient}
           hint={t.recipientHint}
           error={errors.recipient}
           value={value.recipient}
           onChange={(e) => set({ recipient: e.target.value })}
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
         />
-        <TextField
+        <AmountField
           id={idOf("amount")}
-          label={t.amount(token.code)}
+          label={t.amount}
+          unit={token.code}
+          hint={<span className="text-label font-normal text-text-2">{t.balance(amountText(status.balance, token.code))}</span>}
           error={errors.amount}
-          inputMode="decimal"
-          autoComplete="off"
           value={value.amount}
-          onChange={(e) => set({ amount: e.target.value })}
+          onChange={(amount) => set({ amount })}
         />
-        <TextArea
-          id={idOf("memo")}
-          label={t.memo}
-          hint={t.memoHint}
-          error={errors.memo}
-          value={value.memo}
-          onChange={(e) => set({ memo: e.target.value })}
-        />
-        <Button type="submit" loading={checking} loadingLabel={t.checking}>
-          {t.review}
-        </Button>
+        <MemoField id={idOf("memo")} label={t.memo} hint={t.memoHint} error={errors.memo} value={value.memo} onChange={(memo) => set({ memo })} />
+        <FormActions notice={<TxNotice state={tx.state} />}>
+          <Button type="submit" icon="review" loading={checking} loadingLabel={t.checking}>
+            {t.review}
+          </Button>
+        </FormActions>
       </fieldset>
     </form>
   );

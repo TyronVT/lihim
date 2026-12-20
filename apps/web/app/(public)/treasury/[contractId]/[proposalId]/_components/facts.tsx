@@ -1,15 +1,15 @@
 import type { ReactNode } from "react";
 
-/** Labels and values. They stack on a phone, because an address or an amount needs the width. */
+/** Labels and values, in rows. A value that does not fit beside its label goes below it. */
 export function Facts({ children }: { children: ReactNode }) {
-  return <dl className="flex flex-col gap-3">{children}</dl>;
+  return <dl className="flex flex-col divide-y divide-border">{children}</dl>;
 }
 
 export function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-x-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 py-1.5 first:-mt-2 last:-mb-2">
       <dt className="text-label text-text-2">{label}</dt>
-      <dd className="min-w-0 text-body break-words text-text-1 tabular sm:text-right">{children}</dd>
+      <dd className="min-w-0 text-right text-body break-words text-text-1 tabular">{children}</dd>
     </div>
   );
 }

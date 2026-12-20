@@ -25,14 +25,14 @@ Visual QA for everything below: **`/dev/components`** (`npm run dev`, then open 
 
 | Kind | Utilities |
 |---|---|
-| Colour | `bg-bg` `bg-surface` `bg-surface-raised` `border-border` `border-border-control` `text-text-1/2/3` `bg-primary-bg` `text-primary-fg` `*-accent` `*-success` `*-warning` `*-danger` `bg-bar-track` `bg-bar-fill` `bg-bar-fill-muted` `bg-overlay` |
-| Type | `text-display` (28/34, 32/38 ≥ 768) `text-title` 22/28 `text-heading` 17/24 `text-body` 16/24 `text-label` 14/20 `text-caption` 13/18 `text-mono` 13/18 (+ `font-mono`) `text-overline` 11 (+ `uppercase`) · `tabular` for every count/percent |
-| Radius | `rounded-sm` 8 (inputs, chips) · `rounded-md` 12 (buttons, option rows) · `rounded-lg` 16 (cards, sheets) · `rounded-full` |
-| Spacing | 4 px base (`p-1`=4 … `p-14`=56) · `px-gutter` 16 · `p-card` 16 · `gap-card-gap` 12 · `gap-section` 32 |
-| Width | `max-w-app` 480 · `max-w-form` 560 · `max-w-reading` 640 · `max-w-wide` 720 · `max-w-record` 960 · `w-sidebar` 264 · `w-rail` 320 |
+| Colour | `bg-bg` `bg-surface` `bg-surface-raised` `bg-surface-tint` (hover, header bars) `border-border` `border-border-control` `text-text-1/2/3` `bg-primary-bg` `text-primary-fg` `*-accent` `*-success` `*-warning` `*-danger` `bg-bar-track` `bg-bar-fill` `bg-bar-fill-muted` `bg-overlay` |
+| Type | `text-number` 48/52 (with `Amount`) · `text-display` 28/34 (32/38 ≥ 768) · `text-title` 28/34 → 24/30 · `text-heading` 20/26 → 18/24 · `text-button` 17/22 → 15/20 · `text-body` 16/24 → 15/22 · `text-label` 14/20 · `text-caption` 13/18 · `text-mono` 13/18 (+ `font-mono`). The second value is from lg. In `rem`. · `tabular` for every count/percent |
+| Radius | `rounded-xs` 4 (bars, tiny parts) · `rounded-sm` 6 (inputs, chips, small controls) · `rounded-md` / `rounded-lg` 8 (buttons, option rows / cards, sheets) · `rounded-full` only for dots, radio marks, the switch, step marks |
+| Spacing | 4 px base (`p-1`=4 … `p-14`=56) · `px-gutter` 20 · `px-gutter-safe` (the same, clear of a notch) · `p-card` 16 · `gap-card-gap` 12 · `gap-section` 24 → 32 from lg |
+| Width | `max-w-app` 480 · `max-w-form` 560 · `max-w-reading` 640 · `max-w-wide` 720 · `max-w-record` 960 · `max-w-desk` 1200 · `w-sidebar` 264 · `w-rail` 320 |
 | Elevation | `shadow-raised` (dark: lit top edge; light: soft shadow) |
-| Motion | `duration-fast` 120 · `duration-base` 200 · `duration-slow` 320 · `ease-standard` · `animate-rise-in` `animate-fade-in` `animate-bar-fill` `animate-dialog-in/out` `animate-progress-indeterminate` (all reduced-motion safe, incl. variants) |
-| Layout helpers | `pb-footer` (clear a PinnedFooter) · `pb-safe` |
+| Motion | `pressable` (buttons, chips: 97 % + dim) · `pressable-row` (rows, links: dim) · `duration-press` 80 · `duration-fast` 120 · `duration-exit` 140 · `duration-appear` 180 · `duration-move` 400 · `ease-appear` `ease-exit` `ease-move` `ease-glide` · `animate-fade-in` (content after a skeleton) `animate-spinner` `animate-progress-indeterminate`. `pressable*` sets the whole transition: do not add `transition-colors`. |
+| Layout helpers | `pb-footer` (clears a PinnedFooter, real height) · `pb-safe` · `--footer-height` (set while a PinnedFooter shows) |
 
 Theme: dark default; light via `prefers-color-scheme` or the user override (`<ThemeSelect>`, stored per device).
 
@@ -40,61 +40,69 @@ Theme: dark default; light via `prefers-color-scheme` or the user override (`<Th
 
 | Component | File | Props (key) | Notes |
 |---|---|---|---|
-| `AppBar` | `components/app-bar.tsx` | `title?, backHref?, backLabel?, right?, wide?, keepOnDesktop?` | Sticky 56 px; title is the page `<h1>`; back = `arrowLeft` 24 px. **Hidden at ≥ lg inside a shell** |
+| `AppBar` | `components/app-bar.tsx` | `title?, backHref?, backLabel?, onBack?, right?, settings?, wide?, keepOnDesktop?` | Sticky 56 px; title is the page `<h1>`, two lines at most. **Hidden at ≥ lg inside a shell** |
+| `BackButton` | `components/back-button.tsx` | `href, label?, onBack?` | 44 px arrow on the title row. Name = "Back to {label}". `onBack` runs in place of the link (the page before, or the step before). `AppBar`, `ShellHeader` and `PageHeader` render it for you |
 | `AppBarAction` | `components/app-bar.tsx` | `label, icon: IconName \| Glyph, onClick? \| href?` | 48 px icon button for `right` |
-| `Screen` | `components/screen.tsx` | `wide?, width?: "page" \| "form" \| "reading", withFooter?, header?, rail?, railPlacement?, railFrom?, railLabel?, …main attrs` | `<main id="main">` 480 → 560 (md) → 720/560/640 (lg); `wide` 720 → 960 (lg). See desktop section |
+| `Screen` | `components/screen.tsx` | `wide?, width?: "page" \| "form" \| "reading" \| "full", withFooter?, header?, rail?, railPlacement?, railFrom?, railLabel?, …main attrs` | `<main id="main">` (with the header band in it) 480 → 560 (md) → 720/560/640/1200 (lg); `wide` 720 → 960 (lg). `full` + `rail` = two columns from lg, rail 360. See desktop section |
 | `Section` | `components/screen.tsx` | `title?, action?, children` | Heading + 12 px stacked children |
-| `Card` | `components/screen.tsx` | `tone?: "surface" \| "raised"` | r16, p16, border, `shadow-raised` |
-| `PageHeader` | `components/page-header.tsx` | `title, description?, illustration?, illustrationSize?=64, illustrationAlt?, level?=2, display?` | In-content heading (+ hero) |
-| `PinnedFooter` | `components/pinned-footer.tsx` | `children, wide?` | Fixed bottom, 16 px + safe-area; pair with `<Screen withFooter>`. **Hidden at ≥ lg inside a shell** |
-| `Button` | `components/button.tsx` | `variant?: primary \| secondary \| destructive \| ghost, block?=true, asChild?, loading?, loadingLabel?, icon?: IconName \| Glyph` | h48 r12; `asChild` wraps `<Link>`; destructive always behind `ConfirmSheet`. `icon` = one 20 px leading decorative icon (also inside an `asChild` `<Link>`), dropped while `loadingLabel` shows. Use the prop, not a child `<Icon>` |
+| `Panel` | `components/panel.tsx` | `title, action?, children, flush?` | Card with its title in a tinted bar: a part that stands apart. `flush` = no padding (lists, tables) |
+| `Card` | `components/screen.tsx` | `tone?: "surface" \| "raised"` | r8, p16, border, `shadow-raised` |
+| `PageHeader` | `components/page-header.tsx` | `title, back?: { href, label }, description?, illustration?, illustrationSize?=64, illustrationAlt?, level?=2, display?` | In-content heading (+ hero). `back` puts Back on the title row |
+| `PinnedFooter` | `components/pinned-footer.tsx` | `children, wide?` | Fixed bottom, region "Actions"; measures itself into `--footer-height`; pair with `<Screen withFooter>`. **Hidden at ≥ lg inside a shell** |
+| `Button` | `components/button.tsx` | `icon, variant?: primary \| secondary \| destructive \| ghost, size?: "default" \| "large", block?=true, asChild?, loading?, loadingLabel?` | **Always give `icon`.** Phone: primary 56, others 48; `size="large"` for the secondary beside a primary; 44 from lg. Busy: press blocked, focus stays, spinner in the place of the icon after 300 ms, same width. `disabled` = off and out of the Tab order; `aria-disabled` + `onClick` = off, but a press gives the reason. Destructive always behind `ConfirmSheet` |
+| `CopyButton` | `components/copy-button.tsx` | `value, children?="Copy"`, Button props | Says "Copied" in the button for 2 s. No toast |
+| `AddCard` | `components/add-card.tsx` | `children, icon?="plus", href? \| onClick?` | Dashed card at the end of a list |
+| `Amount` | `components/amount.tsx` | `value (formatted), unit, size?: "number" \| "heading" \| "body"` | Number with a smaller, greyer unit. `number` gets smaller when it is long |
+| `SummaryList` | `components/summary-list.tsx` | `items: { label, value }[]` | Facts before a press. `ConfirmSheet summary` uses it |
+| `ChoiceCards` | `components/choice-cards.tsx` | `value: V \| null, onValueChange, options: { value, label, icon, description? }[], label? \| labelledBy?, disabled?` | A choice that matters, two or three options. Real radiogroup |
+| `Select` | `components/select.tsx` | `value, onValueChange, options: { value, label, icon?, description? }[], label, hideLabel?, hint?, error?, disabled?, id?` | Our own list (role combobox/listbox). In tests: click the combobox, then the option; `selectOption` does not work |
+| `useBusy` | `components/use-busy.ts` | `useBusy(busy) → boolean` | Waits 300 ms, holds 450 ms (`LOADER_WAIT_MS`, `LOADER_HOLD_MS` in `lib/data/hooks`) |
+| `useMounted` | `components/use-mounted.ts` | `useMounted(open, panel) → boolean` | Not in the barrel. Keeps a closing panel in the page until its transitions end, so it can open again from where it is (`Sheet`, menus) |
+| `useMenuOpen` | `components/use-menu-open.ts` | — | Not in the barrel. Shared by `Select` and `OverflowMenu`: open state, no motion after a key, the focus goes back |
 | `OptionGroup` | `components/option-group.tsx` | `options: PollOption[], value: number \| null, onSelect(v), phase?: "idle" \| "proving" \| "done", label? \| labelledBy?, disabled?` | Real radiogroup (P4): tap/Space/arrows/Home/End select; Enter on the selected row bubbles to the screen's "Send answer"; proving = lock + fade others 40 % + silver line |
 | `OptionRow` | `components/option-group.tsx` | `label, description?, selected, locked?, faded?, proving?, done?, tabbable?, onSelect?` | Presentational row (inside a `role="radiogroup"`) |
-| `RatingRow` | `components/option-group.tsx` | `value: number \| null, onSelect(n), phase?, label? \| labelledBy?, disabled?, minLabel?, maxLabel?` | Five 56 px squares, "3 out of 5", captions "Not good"/"Very good"; static "Proving…" under reduced motion |
+| `RatingRow` | `components/option-group.tsx` | `value: number \| null, onSelect(n), phase?, label? \| labelledBy?, disabled?, minLabel?, maxLabel?` | Five equal boxes, 56 px tall, "3 out of 5", captions "Not good"/"Very good" |
 | `ProgressLine` | `components/option-group.tsx` | `className?` | The proving line (used inside rows) |
-| `VoteStatus` | `components/vote-status.tsx` | `phase: "idle" \| "proving" \| "sending" \| "recorded", slow?` | aria-live (polite) words for L6: one proving string, "Proving you're a member…" (R13), plus the slow line; recorded = Poll illustration rise-in + check |
 | `ResultBar` | `components/results.tsx` | `label, count, total, leading?` | Count + % as text, bar aria-hidden |
-| `TurnoutMeter` | `components/results.tsx` | `answered, total` | "23 of 31 members answered" + thin bar |
-| `VerifiedBadge` | `components/badges.tsx` | `pollId, status?, whileOpen?` | Links to `/verify/[pollId]`; 48 px link box (R9); with `status` renders only when closed (R15) |
-| `StatusPill` | `components/badges.tsx` | `status: "draft" \| "didnt-open" \| "open" \| "closing-soon" \| "closed"` | Derive with `pollPillStatus(poll)`. "draft" reads **"Opening…"** (P6) |
-| `CountBadge` | `components/badges.tsx` | `count, label` | Small `--text-1` count pill (open polls); `label` is the sr-only words |
+| `TurnoutMeter` | `components/results.tsx` | `answered, total` | "23 of 31 members answered" + bar |
+| `StatusPill` | `components/badges.tsx` | `status: "draft" \| "didnt-open" \| "open" \| "closing-soon" \| "closed"` | A word, no pill. Only `closing-soon` and `didnt-open` have an icon and a tone. Derive with `pollPillStatus(poll)`. "draft" reads **"Opening…"** (P6) |
+| `CountBadge` | `components/badges.tsx` | `count, label, words?` | Plain grey number (open polls); `label` is the sr-only words |
 | `AnonymityBanner` | `components/notices.tsx` | `children?` (default `copy.anonymity.banner`) | Use `copy.anonymity.bannerVote/bannerJoin/bannerCreatePoll` per screen |
 | `SmallGroupWarning` | `components/notices.tsx` | `variant?: "inline" \| "blocking", memberCount?, minMembers?, action?` | inline when `isSmallGroup(frozenSize)`; blocking on L5 below `minMembers` |
-| `Notice` | `components/notices.tsx` | `tone?: info \| success \| warning \| danger, title, children?, icon?: IconName \| Glyph, action?` | Icon + words status card (already answered, not sent, errors) |
-| `MemberCountBlock` | `components/member-count-block.tsx` | `count, caption?` | Group illustration 64 + count in `display` |
-| `HashChip` | `components/hash-chip.tsx` | `value, label, head?=6, tail?=4` | Mono, middle-out; tap text → full-value sheet; copy icon → clipboard + toast. 48 px box (R9) |
-| `EmptyState` | `components/empty-state.tsx` | `illustration?, title, body?, action?` | 96 px hero; omit `illustration` (quiet card) when the screen already has its one hero (L3) |
-| `OverflowMenu` | `components/overflow-menu.tsx` | `label?, items: {label, icon?: IconName \| Glyph, onSelect, destructive?}[], align?` | 48 px "…" trigger + 48 px items (Radix, non-modal); destructive items open a `ConfirmSheet` |
-| `Illustration` | `components/illustration.tsx` | `name: "mark" \| "verified" \| "poll" \| "group", size?=96, alt?="", priority?, tile?=true` | 2×/3× WebP srcSet; ink-950 tile in light mode; `priority` only on L2/L6 success |
+| `Notice` | `components/notices.tsx` | `tone?: info \| success \| warning \| danger, title, children?, icon?: IconName \| Glyph, action?` | Icon + words status card; only the icon has the tone (joined late, not open yet, errors) |
+| `HashChip` | `components/hash-chip.tsx` | `value, label, head?=6, tail?=4` | Mono, middle-out; tap text → full-value sheet; copy icon → clipboard + toast; its name has the short value. 48 px box (R9) |
+| `EmptyState` | `components/empty-state.tsx` | `illustration?, title, body?, action?` | 96 px hero; omit `illustration` (quiet card, dashed when it has an action) when the screen already has its one hero (L3) |
+| `OverflowMenu` | `components/overflow-menu.tsx` | `label?, items: ({label, icon?, destructive?} & ({onSelect} \| {href}))[], align?, icon?: "more" \| "menu"` | 48 px trigger + 48 px items (Radix, non-modal); destructive items open a `ConfirmSheet`. `icon="menu"` for the pages of an area |
+| `Illustration` | `components/illustration.tsx` | `name: "mark" \| "verified" \| "poll" \| "group", size?=96, alt?="", priority?` | 2×/3× WebP srcSet; `priority` only on L2 success |
 | `Wordmark` | `components/wordmark.tsx` | `size?=22` | "Lihim", Geist 600, −1.5 % |
-| `Lockup` | `components/wordmark.tsx` | `markSize?=40, tagline?` | Mark (≥ 48) or Glyph + wordmark |
-| `ListRow` | `components/list-row.tsx` | `title, meta?, status?, leading?, trailing?, href? \| onClick?, prefetch?` | Card row ≥ 56 px (groups, poll cards, roster). No avatars. `status` = pill in the meta row (R10); `trailing={null}` = no chevron |
-| `Sheet` | `components/sheet.tsx` | `open?, onOpenChange?, trigger?, title, hideTitle?, description?, children?, footer?, onCloseAutoFocus?` | Radix Dialog: bottom sheet < 768, centred 480 dialog ≥ 768 (focus trap, Esc, focus returns to the `trigger`; with no trigger, use `onCloseAutoFocus`) |
-| `ConfirmSheet` | `components/sheet.tsx` | `title, body?, confirmLabel, onConfirm (async ok; throw to stay open), destructive?, trigger? \| open/onOpenChange, busyLabel?, confirmIcon?: IconName \| Glyph` | Remove member etc. |
+| `Lockup` | `components/wordmark.tsx` | `markSize?=40, tagline?` | Mark (illustration ≥ 48, flat below) + wordmark |
+| `ListRow` | `components/list-row.tsx` | `title, meta?, status?, leading?, trailing?, href? \| onClick?, prefetch?` | Card row ≥ 56 px (groups, poll cards, roster). No avatars. `status` = status word in the meta row (R10); `trailing={null}` = no chevron |
+| `Sheet` | `components/sheet.tsx` | `open?, onOpenChange?, trigger?, title, hideTitle?, description?, children?, footer?, error?, locked?, onCloseAutoFocus?` | Bottom sheet < 768 (grabber, drag, flick, catch a moving sheet, Android Back), centred 480 dialog ≥ 768. Only a press on the scrim closes it, not one on a toast. A toast goes to the bottom when it closes. Works without `open`. Focus: first field, else title; back to the opener by itself. `error` = words above the footer; `locked` = cannot close |
+| `ConfirmSheet` | `components/sheet.tsx` | `title, body?, summary?: { label, value }[], children?, error?, confirmLabel, confirmIcon?, busyLabel?, cancelLabel?, cancelIcon?="close", destructive?, onConfirm (async ok; throw to stay open), trigger? \| open/onOpenChange` | Money and permanent actions. Locks itself while `onConfirm` runs. Destructive: focus starts on Cancel |
 | `TextField` / `TextArea` | `components/form.tsx` | `label, hint?, error?, counter?, …input attrs` | 16 px text; error wires aria-invalid/aria-describedby |
 | `Field` | `components/form.tsx` | `id, label, hint?, error?, counter?, children` | Shell for custom controls |
 | `Switch` | `components/form.tsx` | `checked, onCheckedChange, label, description?, disabled?` | Whole row (≥ 56 px) is a `<label>` hit target (R9). L5 hide results, L10 alerts |
-| `SegmentedControl` | `components/form.tsx` | `value, onValueChange, options: {value,label}[], label, disabled?` | L5 poll type |
-| `Stepper` | `components/form.tsx` | `value, onChange, min?, max?, step?, label, hint?, unit?` | L1 min size (`DEFAULT_MIN_MEMBERS`, `MIN_MIN_MEMBERS`) |
+| `SegmentedControl` | `components/form.tsx` | `value, onValueChange, options: {value,label,icon?}[], label, disabled?` | Two to four short options; sliding mark. The icon goes above the word when there is no room. Options that are only values (1 day, 25) have none |
+| `Stepper` | `components/form.tsx` | `value, onChange, min?, max?, step?, label, hint?, error?, unit?, disabled?, id?` | The value can be typed; `id` is on the input, so `fill()` works. Out of range goes to the nearest end on blur |
 | `ThemeSelect` | `components/theme-select.tsx` | `className?` | System / Dark / Light |
-| `Skeleton` / `SkeletonList` | `components/skeleton.tsx` | `className?` / `count?` | Static placeholders (no shimmer) |
-| `Toaster` / `notify` | `components/toast.tsx` | `notify(msg)`, `notify.success(msg)`, `notify.error(msg)` | Already mounted in layout; 4 s, one at a time; bottom full-width (compact), bottom centre 400 (md), bottom right 400 (lg) |
-| `Icon` / `Icons` | `components/icons.tsx` | `icon: IconName \| Glyph, size?=20, label?, strokeWidth?=1.75` | Lihim line icons (`design/ICONS.md`, 42 names; contact sheet `/dev/icons`). Decorative (`aria-hidden`) unless `label`. Sizes: 20 buttons/rows · 24 app bar (`APP_BAR_ICON_SIZE`) · 16 chips/inline links · 14 pills. Concepts: `anonymous` · `members` · `verified` · `poll` · `closing` · `warning` · `copy` · `verify` · `invite`. Actions: `passkey` `createAccount` `signOut` `settings` `alerts` `groups` `createGroup` `join` `send` `newPoll` `openPoll` `retry` `share` `linkOff` `removeMember` `leave` `results` `external`. UI: `arrowLeft/Right/Up/Down` `chevronRight/Down` `chevronsUpDown` `plus` `minus` `close` `check` `success` `alert` `info` `more`. **Never a lock.** |
-| `createGlyph` / `Glyph` | `components/glyphs/glyph.tsx` | `createGlyph(name, svgChildren)` → `Glyph` (`size?`, SVG props) | Factory for a new icon: 24 viewBox, `currentColor`, stroke 1.75, round caps/joins, no fill. Add the glyph to a `glyphs/*.tsx` file, register its name in `Icons`, follow the drawing rules in `design/ICONS.md`, then check it on `/dev/icons`. `@/components` re-exports the `Glyph` / `GlyphProps` types only; import `createGlyph` from `@/components/glyphs` |
+| `Skeleton` / `SkeletonList` | `components/skeleton.tsx` | `className?` / `count?` | Placeholders with the height of the real thing; they show after 300 ms, with a slow shimmer. `useQuery` then holds the first result until they showed for 450 ms |
+| `Toaster` / `notify` | `components/toast.tsx` | `notify(msg)`, `notify.success(msg)`, `notify.error(msg)`, `notify.undo(msg, onUndo)` | Mounted in layout; one at a time, 4 s, a tap closes it; errors stay; undo 8 s (do the work first, put it back in `onUndo`). Above the pinned footer, at the top while a sheet is open, bottom right from lg. A toast with the keyboard focus stays |
+| `Icon` / `Icons` | `components/icons.tsx` | `icon: IconName \| Glyph, size?=20, label?, strokeWidth?=1.5` | Lihim line icons (`design/ICONS.md`, 68 names; contact sheet `/dev/icons`). Decorative (`aria-hidden`) unless `label`. Sizes: 20 buttons/rows · 24 app bar (`APP_BAR_ICON_SIZE`) · 16 chips, status words, inline links. Concepts: `anonymous` · `members` · `verified` · `poll` · `closing` · `warning` · `copy` · `verify` · `invite`. Actions: `passkey` `createAccount` `signOut` `settings` `alerts` `groups` `createGroup` `join` `send` `newPoll` `openPoll` `retry` `share` `linkOff` `removeMember` `leave` `results` `external`. Treasury: `deposit` `pay` `proposePayment` `review` `seal` `reveal` `cancelVote` `approve` `reject` `settingsChange` `wallet` `disconnect` `switchAccount` `open`. UI: `menu` `edit` `undo` `download` `upload` `spinner` `sun` `moon` `system` `list` `rating` `arrowLeft/Right/Up/Down` `chevronRight/Down` `chevronsUpDown` `plus` `minus` `close` `check` `success` `alert` `info` `more`. **Never a lock.** |
+| `createGlyph` / `Glyph` | `components/glyphs/glyph.tsx` | `createGlyph(name, svgChildren)` → `Glyph` (`size?`, SVG props) | Factory for a new icon: 24 viewBox, `currentColor`, stroke 1.5, round caps/joins, no fill. Add the glyph to a `glyphs/*.tsx` file, register its name in `Icons`, follow the drawing rules in `design/ICONS.md`, then check it on `/dev/icons`. `@/components` re-exports the `Glyph` / `GlyphProps` types only; import `createGlyph` from `@/components/glyphs` |
 
 ## Library (`lib/`)
 
 | Module | Exports |
 |---|---|
 | `lib/data` | `repo: LihimRepository` (mock or `lib/data/supabase.ts`), all types (`Group`, `GroupSummary`, `Member`, `Invite`, `ActiveInvite`, `InvitePreview`, `Poll`, `PollOpenState`, `PollOption`, `PollResult`, `PollResultRow`, `AuditRow`, `PollAudit`, `GetMembersOptions`, `Create*Input`), errors (`ForbiddenError`, `NotFoundError`, `InviteError`, `SmallGroupError`, `PasskeyCancelledError`, `PasskeyNotFoundError`, `PasskeyUnsupportedError`, `PollClosingPassedError`) |
-| `lib/data/hooks` | `useQuery(fn, deps)` → `{status, data, error, reload}` · `useMutation(fn)` → `{run, pending, error}` |
+| `lib/data/hooks` | `useQuery(fn, deps)` → `{status, data, error, reload}` (a skeleton that shows stays for 450 ms: `skeletonRest`) · `useMutation(fn)` → `{run, pending, error}` |
 | `lib/vote` | `castVote(poll, choice, {onPhase, onSlow, signal})` (identity derived from `poll.groupId`, D1) → `recorded \| already_answered \| invalid \| not_sent \| prove_failed{notMember}`; `SLOW_PROVING_MS` |
 | `lib/relay` | `submitVote(chainPollId, SerializedProof)` (plain fetch, `credentials: "omit"`, content-type only; 429 busy → `not_sent`; mock when `NEXT_PUBLIC_RELAY_URL` empty) |
 | `lib/prover` | `proveVote(req, {mode})` — `mock` (~1.2 s, fake proof) or `sdk` (`createProver()`, Web Worker, main-thread fallback); `activeProverMode()` |
 | `lib/identity` | `getPrfOutput()` (dev-only fixed PRF until passkeys), `groupIdentity(groupId)`, `groupAdminKey(groupId)`; lazy `loadSdk()` |
 | `lib/answered` | `hasAnswered(pollId)`, `markAnswered(pollId)` — device-local, never stores the choice |
 | `lib/poll` | `pollDisplayStatus`, `pollPillStatus`, `isSmallGroup`, `optionLabel`, `CLOSING_SOON_MS`, `SMALL_GROUP_WARNING_THRESHOLD` (15), `DEFAULT_MIN_MEMBERS` (8), `MIN_MIN_MEMBERS` (5), `MAX_POLL_OPTIONS` (8) |
-| `lib/format` | `truncateMiddle`, `chunkHex`, `toHex32`, `formatCount`, `formatPercent`, `formatAverage`, `formatTime`, `formatDate`, `formatShortDate`, `formatWhen`, `formatClosing`, `formatRelative`, `formatAgo` (en-PH, Asia/Manila) |
+| `lib/format` | `truncateMiddle`, `chunkHex`, `toHex32`, `formatCount`, `groupDigits`, `formatPercent`, `formatAverage`, `formatTime`, `formatDate`, `formatShortDate`, `formatWhen`, `formatClosing`, `formatRelative`, `formatAgo` (en-PH, Asia/Manila) |
 | `lib/session` | `useSession()`, `signIn()`, `signUp(name)`, `signOut()`, `updateDisplayName(name)`, `refreshSession()`, `safeNextPath(next)`, `signInHref(next?)` — see desktop section |
 | `lib/alerts` | `useAlertsState()`, `getAlertsState()`, `enableAlerts()`, `disableAlerts()`, `markAlertsAsked()`, `wasAlertsAsked()`, `shouldAskForAlerts()` (P2) |
 | `lib/media` | `MEDIA.md/lg/xl`, `useMediaQuery(query)` (behaviour only; layout stays in CSS) |
@@ -142,19 +150,19 @@ stay at `app/`.
 
 | ID | Route | Notes |
 |---|---|---|
-| — | `/` | Landing page (`app/(marketing)`): hero, proof demo, stack. "Open app" → `/groups` |
+| — | `/` | Landing page (`app/(marketing)`): hero, proof demo, stack. "Open Lihim" → `/groups` |
 | — | `/groups` | Home: lockup, group list, "Create group". ≥ lg: opens the last group (`groups/_home/desktop-home.tsx`) |
 | L0 | `/signin` | **New** (`app/(public)/signin`, placeholder now). Sign in / create account, `?next=` |
 | L10 | `/settings` | **New** (`app/(app)/settings`, placeholder now). Name, alerts, theme, privacy, sign out |
-| L1 | `/groups/new` | Group hero, name / description / `Stepper` min size (8, ≥ 5) + why-hint; primary "Create group" |
+| L1 | `/groups/new` | Name / description / `Stepper` min size (8, ≥ 5) + why-hint; primary "Create group" |
 | L2 | `/join/[token]` | `getInvitePreview` card → "Join with passkey" → Verified + `copy.join.joined` + link to `/privacy` |
-| L3 | `/g/[groupId]` | `MemberCountBlock`, open polls (`ListRow` + `StatusPill` + `formatClosing`), past results; admin row: Members, New poll, Invite |
-| L4 | `/g/[groupId]/members` | Admin only; `copy.members.rosterNote`; plain list, `OverflowMenu` → `ConfirmSheet` remove (off-chain deactivation only, D5) |
+| L3 | `/g/[groupId]` | Open polls (`ListRow`: closing time + turnout), polls not open yet (`StatusRow` + `StatusPill`), past results; `Panel` "About this group": members, invite, smallest size, leave. Primary: "New poll", or "Invite members" below the minimum |
+| L4 | `/g/[groupId]/members` | Admin only; `copy.members.rosterNote`; plain list, `OverflowMenu` (always visible) → `ConfirmSheet` remove (off-chain deactivation only, D5) |
 | L5 | `/g/[groupId]/polls/new` | `SegmentedControl` kind, question, options (≤ 8), closing time, `Switch` hide results; `SmallGroupWarning` blocking below min |
-| L6 | `/p/[pollId]` | Question `display`, `AnonymityBanner`, `OptionGroup`/`RatingRow`, `castVote` + `VoteStatus`; already answered → `Notice tone="danger"` |
-| L7 | `/p/[pollId]/results` | Headline, `ResultBar`s, `TurnoutMeter`, `VerifiedBadge`, `SmallGroupWarning` when small; hidden → `copy.results.hiddenUntil` + turnout |
-| L8 | `/privacy` | Mark 96 (`alt="Lihim"`), who-sees-what table, small-group warning, limits; `ThemeSelect` can live here |
-| L9 | `/verify/[pollId]` | Public, `<Screen wide>`; summary, recount, table # · `HashChip` · answer; `copy.verify.footer` + footnote |
+| L6 | `/p/[pollId]` | Question `title`, `PrivacyBanner`, `OptionGroup`/`RatingRow`, `castVote`, the status words above the button; already answered → neutral `Notice`, joined late → `Notice tone="warning"`, and the focus goes to it |
+| L7 | `/p/[pollId]/results` | Question `title`, headline, `ResultBar`s, `TurnoutMeter`, verified line + "Check the count" when closed (R15), small-group line when small; hidden → `copy.results.hiddenUntil` + turnout |
+| L8 | `/privacy` | `PrivacyHeader` (Back, title, intro), who-sees-what table, small-group warning, limits, the treasury |
+| L9 | `/verify/[pollId]` | Public, `<Screen wide>`; summary, recount, table # · `HashChip` · answer, 50 at a time; one footer line (`copy.verify.footer` + `footnote` + the Stellar link) |
 | — | `/dev/components` | Visual QA (dev only, or `NEXT_PUBLIC_ENABLE_DEV_ROUTES=1`) |
 
 ## Desktop shell and UI/UX spec components
@@ -185,7 +193,7 @@ the FocusedShell when signed out and the AppShell when signed in. `(public)` rou
 
 ```tsx
 const primary = (
-  <Button icon="invite" onClick={invite} loading={busy} loadingLabel={copy.invite.making}>{copy.roster.inviteCta}</Button>
+  <Button icon="invite" onClick={invite} loading={busy} loadingLabel={copy.invite.making}>{copy.group.invite}</Button>
 );
 return (
   <>
@@ -229,49 +237,43 @@ return (
 | Component | File | Props | Notes |
 |---|---|---|---|
 | `AppShell` | `components/shell.tsx` | `children` | Mounted by the gate. Sidebar ≥ lg; context for `useShell` / `useCurrentGroup` |
-| `Sidebar` | `components/shell.tsx` | — | Lockup → "/", "Your groups" (`CountBadge` of open polls, current group: 2 px `--accent` bar + `aria-current="page"` on its home, `"true"` on its child pages), "New group", then "Treasury" ("Not anonymous"), "Who can see what", "Settings", signed-in name. Fetches only at ≥ lg |
-| `FocusedShell` | `components/shell.tsx` | `children` | `FocusedTopBar` at ≥ lg + content |
-| `FocusedTopBar` | `components/shell.tsx` | `className?` | Sticky 64 px bar. "Treasury"; "Sign in" → `/signin?next=<this page>`, hidden on `/signin` and in `/treasury`; "Your groups" when signed in; "Who can see what" and "Your groups" are icon-only below `sm` |
+| `Sidebar` | `components/shell.tsx` | — | Lockup → "/", "Your groups" (`CountBadge` of open polls, current group: 2 px `--accent` bar + `aria-current="page"` on its home, `"true"` on its child pages), "Create group", then "Treasury" ("Not anonymous"), "Who can see what", "Settings", signed-in name. Fetches only at ≥ lg |
+| `FocusedShell` | `components/shell.tsx` | `children` | `FocusedTopBar` at ≥ lg + content. Not in `/treasury`: its layout renders its own bar |
+| `FocusedTopBar` | `components/shell.tsx` | `className?` | Sticky bar, 56 px (64 from lg); below md its links are in a menu. "Treasury"; "Sign in" → `/signin?next=<this page>`, hidden on `/signin` and in `/treasury`; "Your groups" when signed in, hidden when the page has its own (`data-home-action`) |
 | `useShell()` | `components/shell.tsx` | — | `{ inAppShell, currentGroupId, refreshGroups() }` (no-ops outside a shell) |
 | `useCurrentGroup(groupId)` | `components/shell.tsx` | `string \| null \| undefined` | Marks the sidebar's current group while mounted; remembers it as the last group |
-| `ShellHeader` | `components/shell-header.tsx` | `title, context?, back?: { href, label }, actions?, titleId?` | Desktop page header: back link (parent's name), h1 (`title` 22/28), one context line, actions right (buttons render at natural width). Pass to `Screen header` |
-| `DataTable<T>` | `components/data-table.tsx` | `columns: DataTableColumn<T>[], rows, rowKey, caption, captionVisible?, sort? + onSortChange? \| defaultSort?, maxHeight?, empty?, mono?` | Column = `{ key, header, cell(row,i), sortValue?, align?: "start"\|"end", width?, headerHidden?, className? }`. Sortable headers are buttons, `aria-sort` on the `<th>`; sticky header (to the viewport, or inside the panel with `maxHeight`); 56 px rows; `--surface-raised` row hover; rows are `group/row` |
-| `StatusRow` | `components/status-row.tsx` | `state: "running" \| "done" \| "failed", title, body?, action?, trailing?` | running = indeterminate silver line (static under reduced motion), `role="status"`; done = success check; failed = `--danger` icon + title, `role="alert"`, `action` button(s); `trailing` for an `OverflowMenu` (Discard) |
+| `ShellHeader` | `components/shell-header.tsx` | `title, context?, back?: { href, label?, onBack? }, actions?, titleId?` | Desktop page header: `BackButton` and h1 on one row, context line under the h1, actions right (buttons render at natural width). Pass to `Screen header` |
+| `DataTable<T>` | `components/data-table.tsx` | `columns: DataTableColumn<T>[], rows, rowKey, caption, captionVisible?, sort? + onSortChange? \| defaultSort?, limit?, empty?, mono?` | Column = `{ key, header, cell(row,i), sortValue?, align?: "start"\|"end", width?, headerHidden?, className? }`. Sortable headers are buttons, `aria-sort` on the `<th>`; sticky header; `limit` shows only the first rows, after the sort (for "Show more"); 56 px rows; `--surface-raised` row hover; rows are `group/row` |
+| `StatusRow` | `components/status-row.tsx` | `state: "running" \| "done" \| "failed", title, statusInBody?, body?, action?, trailing?` | running = indeterminate silver line (pulses under reduced motion), `role="status"`; done = success check; failed = `--danger` icon, title in `--text-1`, `role="alert"`, `action` button(s); `trailing` for an `OverflowMenu` (Discard). `statusInBody` = the words of the failure, with their icon, are in `body` |
 | `FooterLinks` | `components/footer-links.tsx` | `settings?` | 48 px rows: eye-off "Who can see what" (+ "Treasury" and "Settings"). Hidden ≥ lg in a shell |
 | `CountBadge` | `components/badges.tsx` | `count, label` | See table above |
-| `HIDE_IN_SHELL_LG` / `SHOW_IN_SHELL_LG` / `REVEAL_ON_ROW_HOVER` | `components/shell-classes.ts` | class strings | Last one: put on a row action (e.g. `OverflowMenu className`) inside a DataTable row — hidden until row hover/focus at ≥ lg on hover devices, always visible on touch / below lg |
+| `HIDE_IN_SHELL_LG` / `SHOW_IN_SHELL_LG` | `components/shell-classes.ts` | class strings | Show a part only below lg, or only from lg, in a shell |
 
 ### Changed components
 
-- **`Screen`** — `width?: "page" | "form" | "reading"` caps the main column at ≥ lg (720 / 560 / 640); all
+- **`Screen`** — `width?: "page" | "form" | "reading" | "full"` caps the main column at ≥ lg (720 / 560 / 640 / 1200); all
   screens are 480 compact and 560 medium; `wide` (L9) is 720, then 960 at ≥ lg. `header?: ReactNode` renders a
-  full-width band (bottom border) above `<main>` at ≥ lg in a shell, aligned to the column. `rail?: ReactNode`
+  full-width band (bottom border) at the top of `<main>` at ≥ lg in a shell, aligned to the column. `rail?: ReactNode`
   is a 320 px `<aside aria-label={railLabel}>` beside the column at ≥ xl (sticky), and stacks
   `railPlacement="after"` (default) or `"before"` the content below xl (DOM order = compact order).
-  Padding: 16 gutter → 32 at ≥ lg; `withFooter` clearance is dropped at ≥ lg in a shell.
+  Padding: 20 gutter → 32 at ≥ lg; `withFooter` clearance is dropped at ≥ lg in a shell.
 - **`AppBar`** — hidden at ≥ lg in a shell (`keepOnDesktop` to opt out); inner width 560 at md.
 - **`PinnedFooter`** — hidden at ≥ lg in a shell; 560 at md.
-- **`Sheet` / `ConfirmSheet`** — centred 480 dialog at ≥ md (fade + 8 px rise), bottom sheet below. Every
+- **`Sheet` / `ConfirmSheet`** — centred 480 dialog at ≥ md (fade from 96 %), bottom sheet below. Every
   existing sheet gets it.
 - **`Switch`** (R9) — the whole row is a `<label>` for the switch, min-height 56.
-- **`VerifiedBadge`** (R9, R15) — 48 px link box; `status` + `whileOpen` hide it until the poll is closed:
-  `<VerifiedBadge pollId={id} status={poll.status} whileOpen={<p className="text-caption text-text-2">{copy.results.verifyAfterClose}</p>} />`.
 - **`HashChip`** (R9) — 48 px outer box; both buttons get a real 48 px target.
-- **`ListRow`** (R10) — `status` puts a pill at the start of the meta row so the title gets the full width;
+- **`ListRow`** (R10) — `status` puts the status word at the start of the meta row so the title gets the full width;
   `trailing={null}` removes the default chevron.
-- **`StatusPill`** — `"draft"` now reads "Opening…"; new `"didnt-open"` ("Didn't open", danger + icon). Use
+- **`StatusPill`** — `"draft"` now reads "Opening…"; `"didnt-open"` ("Did not open", danger + icon). Use
   `pollPillStatus(poll)`.
-- **`Toaster`** — bottom right (400) at ≥ lg, bottom centre (400) at md, full width − 32 on compact.
+- **`Toaster`** — bottom right (400) at ≥ lg, bottom centre (400) at md, full width − 32 and above the pinned footer on compact.
 - **`OptionGroup` / `OptionRow` / `RatingRow`** — tap/Space/arrows select (P4); Enter on the selected row
   bubbles to the screen's send. `OptionRow` has an optional `value`. L5's preview still uses `OptionGroup`
   read-only (`disabled`).
-- **`VoteStatus`** — one proving string plus the slow line (R13), in a polite live region.
-- **`ShellHeader`** — also `illustration?` (64 px, before the title: L8's Mark) and `titleClassName?` (L6 uses
-  `text-display`). `context` renders in a `<div>`, so it can hold pills and blocks.
+- **`ShellHeader`** — `context` renders in a `<div>`, so it can hold pills and blocks.
 - **`Screen`** — `railFrom?: "lg" | "xl"` hides the rail below that breakpoint instead of stacking it (L1's
   "How groups work" at xl only; L5's live preview from lg).
-- **`StatusRow`** — `failedTitle?: "danger" | "neutral"`: keep the title `--text-1` when it is a name and a
-  pill in `body` says "Didn't open" (L3).
 - **`TextField`** — `end?` decoration inside the input's right edge (L4's "/" key hint), aria-hidden.
 - **`CountBadge`** — `words?` shows the label itself ("2 open polls", Home rows) instead of the number.
 

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { copy } from "@/lib/copy";
 import { cn } from "@/lib/cn";
 import { chunkHex, truncateMiddle } from "@/lib/format";
-import { Button } from "./button";
+import { CopyButton } from "./copy-button";
 import { Icon } from "./icons";
 import { Sheet } from "./sheet";
 import { notify } from "./toast";
@@ -14,7 +14,7 @@ async function copyText(value: string) {
     await navigator.clipboard.writeText(value);
     notify(copy.common.copied);
   } catch {
-    notify(copy.common.copyFailed);
+    notify.error(copy.common.copyFailed);
   }
 }
 
@@ -42,7 +42,7 @@ export function HashChip({ value, label, head = 6, tail = 4, className }: HashCh
   const [open, setOpen] = useState(false);
   return (
     <span className={cn("inline-flex h-12 w-fit max-w-full items-center", className)}>
-      <span className="inline-flex h-9 max-w-full items-stretch rounded-sm bg-surface-raised font-mono text-mono text-text-1 shadow-raised">
+      <span className="inline-flex h-9 max-w-full items-stretch rounded-sm bg-surface-tint font-mono text-mono text-text-1">
         <Sheet
           open={open}
           onOpenChange={setOpen}
@@ -50,21 +50,17 @@ export function HashChip({ value, label, head = 6, tail = 4, className }: HashCh
           trigger={
             <button
               type="button"
-              className={cn("whitespace-nowrap rounded-l-sm px-2.5 tabular hover:bg-border", HIT_48)}
+              className={cn("whitespace-nowrap rounded-l-sm px-2.5 tabular pressable-row hover:bg-border", HIT_48)}
               aria-label={`${label}: ${truncateMiddle(value, head, tail)}. ${copy.common.showFull}`}
             >
               {truncateMiddle(value, head, tail)}
             </button>
           }
-          footer={
-            <Button variant="secondary" icon="copy" onClick={() => copyText(value)}>
-              {copy.common.copy}
-            </Button>
-          }
+          footer={<CopyButton value={value} />}
         >
           <p className="sr-only">{value}</p>
-          <div aria-hidden className="grid grid-cols-4 gap-x-3 gap-y-1 rounded-sm bg-surface-raised p-3 font-mono text-mono text-text-1">
-            {value.startsWith("0x") && <span className="col-span-4 text-text-3">0x</span>}
+          <div aria-hidden className="flex flex-wrap gap-x-3 gap-y-1 rounded-sm bg-surface-tint p-3 font-mono text-mono text-text-1">
+            {value.startsWith("0x") && <span className="w-full text-text-3">0x</span>}
             {chunkHex(value).map((c, i) => (
               <span key={i}>{c}</span>
             ))}
@@ -73,8 +69,9 @@ export function HashChip({ value, label, head = 6, tail = 4, className }: HashCh
         <button
           type="button"
           onClick={() => copyText(value)}
-          aria-label={`${copy.common.copy} ${label}`}
-          className={cn("flex w-12 shrink-0 items-center justify-center rounded-r-sm border-l border-border text-text-2 hover:bg-border hover:text-text-1", HIT_48)}
+          // With the value: a page can have ten of these.
+          aria-label={`${copy.common.copy} ${label} ${truncateMiddle(value, head, tail)}`}
+          className={cn("flex w-12 shrink-0 items-center justify-center rounded-r-sm border-l border-border text-text-2 pressable-row hover:bg-border hover:text-text-1", HIT_48)}
         >
           <Icon icon="copy" size={16} />
         </button>

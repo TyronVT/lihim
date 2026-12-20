@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { formatAmount } from "@lihim/treasury";
-import { Button, ConfirmSheet, CountBadge, EmptyState, Icon, ListRow, OverflowMenu, Section, Sheet, SkeletonList, TextField } from "@/components";
+import { AddCard, Amount, Button, ConfirmSheet, EmptyState, Icon, ListRow, OverflowMenu, SkeletonList, TextField, notify } from "@/components";
+import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { useQuery } from "@/lib/data/hooks";
 import { truncateMiddle } from "@/lib/format";
@@ -12,17 +13,12 @@ import { treasuryCopy } from "@/lib/treasury/copy";
 import { errorMessage } from "@/lib/treasury/errors";
 import { countOpenProposals, countSealed } from "@/lib/treasury/proposal-list";
 import { treasuryRoutes } from "@/lib/treasury/routes";
-import { removeTreasury, renameTreasury, useSavedTreasuries, type SavedTreasury } from "@/lib/treasury/saved";
+import { removeTreasury, renameTreasury, restoreTreasury, savedTreasuries, useSavedTreasuries, type SavedTreasury } from "@/lib/treasury/saved";
 import { useWallet } from "@/lib/treasury/wallet";
+import { Meta, MetaMark } from "./meta";
 
 const c = treasuryCopy.start;
 const noSubscribe = () => () => {};
-
-const CreateLink = () => (
-  <Button asChild icon="plus">
-    <Link href={treasuryRoutes.create}>{c.create}</Link>
-  </Button>
-);
 
 /** The treasuries that this browser opened before. */
 export function SavedTreasuries() {
@@ -34,30 +30,43 @@ export function SavedTreasuries() {
   return (
     <div ref={root} tabIndex={-1} className="outline-none">
       {list.length === 0 ? (
-        <EmptyState illustration="group" title={c.emptyTitle} body={c.emptyBody} action={<CreateLink />} />
+        <EmptyState
+          illustration="group"
+          title={c.emptyTitle}
+          body={c.emptyBody}
+          action={
+            <Button asChild icon="plus">
+              <Link href={treasuryRoutes.create}>{c.create}</Link>
+            </Button>
+          }
+        />
       ) : (
-        <Section title={c.savedTitle}>
-          <ul className="flex flex-col gap-card-gap">
+        <>
+          <ul className="grid gap-x-card-gap xl:grid-cols-2">
             {list.map((item) => (
-              <li key={item.id}>
-                <Row item={item} focusList={() => root.current?.focus()} />
-              </li>
+              <Row key={item.id} item={item} focusList={() => root.current?.focus({ preventScroll: true })} />
             ))}
+            <li className="flex pb-card-gap">
+              <AddCard href={treasuryRoutes.create}>{c.create}</AddCard>
+            </li>
           </ul>
           <p className="text-caption text-text-2">{c.savedNote}</p>
-          <CreateLink />
-        </Section>
+        </>
       )}
     </div>
   );
 }
 
+/** As long as the row needs to go (duration-exit). */
+const EXIT_MS = 140;
+
 /** Each row reads its own treasury, so one that fails does not stop the others. */
-function Row({ item: { id, name }, focusList }: { item: SavedTreasury; focusList: () => void }) {
+function Row({ item, focusList }: { item: SavedTreasury; focusList: () => void }) {
+  const { id, name } = item;
   const query = useQuery(async () => {
     const { status, token } = await loadTreasury(id);
     const { open, atLeast, revealing } = await countOpenProposals(id, status.proposalCount);
-    return { text: `${formatAmount(status.balance)} ${token.code} · ${c.openProposals(open, atLeast)}`, members: status.members, revealing };
+    return { balance: formatAmount(status.balance), code: token.code, proposals: c.openProposals(open, atLeast), members: status.members, revealing };
   }, [id]);
   const { data } = query;
   const { address } = useWallet();
@@ -66,68 +75,82 @@ function Row({ item: { id, name }, focusList }: { item: SavedTreasury; focusList
     async () => (data && address && data.members.includes(address) ? countSealed(id, data.revealing, address) : 0),
     [id, data, address],
   );
-  const [sheet, setSheet] = useState<"rename" | "remove" | null>(null);
-  const close = () => setSheet(null);
-  const row = useRef<HTMLDivElement>(null);
-  // The menu item that opened the sheet is gone. After a removal, so is the row.
-  const returnFocus = () => (row.current ? row.current.querySelector("button")?.focus() : focusList());
+  const [renaming, setRenaming] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const shortId = truncateMiddle(id, 4, 4);
 
-  const rename = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    renameTreasury(id, String(new FormData(event.currentTarget).get("name")));
-    close();
+  const nameField = useRef<HTMLInputElement>(null);
+  const rename = () => {
+    renameTreasury(id, nameField.current!.value);
+    setRenaming(false);
+  };
+
+  const remove = () => {
+    setLeaving(true);
+    setTimeout(() => {
+      const index = savedTreasuries().findIndex((saved) => saved.id === id);
+      removeTreasury(id);
+      focusList(); // the menu that had it is gone
+      notify.undo(c.removed(name || shortId), () => restoreTreasury(item, index));
+    }, EXIT_MS);
   };
 
   return (
-    <div ref={row} className="flex items-center gap-1">
-      <ListRow
-        className="min-w-0 flex-1"
-        href={treasuryRoutes.home(id)}
-        prefetch={false} // it would send the IDs of this list to the Lihim server
-        title={name || shortId}
-        status={
-          (name || toReveal) && (
-            <>
-              {toReveal ? <CountBadge words count={toReveal} label={treasuryCopy.reveal.waiting(toReveal)} /> : null}
-              {name && <span className="font-mono">{shortId}</span>}
-            </>
-          )
-        }
-        meta={
-          query.status === "error" ? (
-            <span className="inline-flex items-start gap-1 text-danger">
-              <Icon icon="alert" size={14} className="mt-0.5 shrink-0" />
-              {errorMessage(query.error)}
-            </span>
-          ) : (
-            <span className="tabular">{data?.text ?? copy.common.loading}</span>
-          )
-        }
-      />
-      <OverflowMenu
-        label={c.options(name || shortId)}
-        items={[
-          { label: c.rename, onSelect: () => setSheet("rename") },
-          { label: c.remove, onSelect: () => setSheet("remove"), destructive: true },
-        ]}
-      />
-      <Sheet open={sheet === "rename"} onOpenChange={close} onCloseAutoFocus={returnFocus} title={c.renameTitle}>
-        <form onSubmit={rename} className="flex flex-col gap-4">
-          <TextField name="name" label={c.nameLabel} hint={c.nameHint} defaultValue={name} maxLength={40} autoComplete="off" />
-          <Button type="submit">{c.save}</Button>
+    <li
+      className={cn(
+        "grid grid-rows-[1fr] pb-card-gap transition-[grid-template-rows,padding,opacity] duration-exit ease-exit",
+        leaving && "pb-0 opacity-0 max-xl:grid-rows-[0fr]",
+      )}
+    >
+      <div
+        className={cn(
+          "flex min-h-0 min-w-0 items-center rounded-lg border border-border bg-surface pr-1 shadow-raised",
+          leaving && "overflow-hidden",
+        )}
+      >
+        <ListRow
+          className="min-h-18 min-w-0 flex-1 self-stretch border-0 bg-transparent shadow-none"
+          href={treasuryRoutes.home(id)}
+          prefetch={false} // it would send the IDs of this list to the Lihim server
+          trailing={null}
+          title={name || <span className="font-mono text-label">{shortId}</span>}
+          meta={
+            query.status === "error" ? (
+              <span className="inline-flex items-start gap-1">
+                <Icon icon="alert" size={16} className="shrink-0 text-danger" />
+                {errorMessage(query.error)}
+              </span>
+            ) : data ? (
+              <Meta
+                parts={[
+                  toReveal ? <MetaMark icon="reveal">{treasuryCopy.reveal.waiting(toReveal)}</MetaMark> : null,
+                  <Amount key="balance" value={data.balance} unit={data.code} />,
+                  data.proposals,
+                ]}
+              />
+            ) : (
+              copy.common.loading
+            )
+          }
+        />
+        <OverflowMenu
+          label={c.options(name || shortId)}
+          items={[
+            { label: c.rename, icon: "edit", onSelect: () => setRenaming(true) },
+            { label: c.remove, icon: "close", onSelect: remove },
+          ]}
+        />
+      </div>
+      <ConfirmSheet open={renaming} onOpenChange={setRenaming} title={c.rename} confirmLabel={c.save} onConfirm={rename}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            rename();
+          }}
+        >
+          <TextField ref={nameField} label={c.nameLabel} hint={c.nameHint} defaultValue={name} maxLength={40} autoComplete="off" />
         </form>
-      </Sheet>
-      <ConfirmSheet
-        open={sheet === "remove"}
-        onOpenChange={close}
-        onCloseAutoFocus={returnFocus}
-        title={c.removeTitle}
-        body={c.removeBody}
-        confirmLabel={c.remove}
-        destructive
-        onConfirm={() => removeTreasury(id)}
-      />
-    </div>
+      </ConfirmSheet>
+    </li>
   );
 }

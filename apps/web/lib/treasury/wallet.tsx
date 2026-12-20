@@ -44,6 +44,7 @@ export type Varial = Pick<
 const loadVarial = (): Promise<Varial> => import("@stellar/varial-sdk");
 
 const POLL_MS = 3_000;
+const EARLY_MS = 700;
 
 /** Says only that this browser connected before. The address is not stored. */
 const REMEMBER_KEY = "lihim:treasury-wallet:v1";
@@ -102,7 +103,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const start = async () => {
-      const { isConnected } = await (await loadVarial()).isConnected();
+      const varial = await loadVarial();
+      // The SDK waits 2 s for an extension that is not there. A slow one still replaces this answer.
+      const early = setTimeout(() => setState((now) => (now.status === "loading" ? { status: "missing", address: null } : now)), EARLY_MS);
+      const { isConnected } = await varial.isConnected();
+      clearTimeout(early);
       if (isConnected && remembered()) {
         following.current = true;
         await refresh();

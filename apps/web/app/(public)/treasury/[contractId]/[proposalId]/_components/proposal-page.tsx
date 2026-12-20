@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { Button, Card, Notice, Section, Skeleton } from "@/components";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Notice, Panel, Skeleton } from "@/components";
 import { copy as shared } from "@/lib/copy";
+import { cn } from "@/lib/cn";
 import { useQuery } from "@/lib/data/hooks";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { errorMessage } from "@/lib/treasury/errors";
@@ -14,6 +14,9 @@ import { useTreasury } from "@/lib/treasury/treasury-context";
 import { useWallet } from "@/lib/treasury/wallet";
 import { TreasuryError, type ProposalState } from "@lihim/treasury";
 import { useReloadOn } from "../../_components/use-reload-on";
+import { SKELETON_NOW, useSkeletonClass } from "../../_components/use-skeleton-class";
+import { LoadFailed } from "../../../_components/load-failed";
+import { RefreshButton } from "../../../_components/refresh-button";
 import { TreasuryScreen } from "../../../_components/treasury-screen";
 import { ActionArea } from "./action-area";
 import { Fact, Facts } from "./facts";
@@ -21,6 +24,7 @@ import { MemoCheck } from "./memo-check";
 import { ProposalContent } from "./proposal-content";
 import { ProposalSteps } from "./proposal-steps";
 import { ProposalVotes } from "./proposal-votes";
+import { useMemoCheck } from "./use-memo-check";
 
 const copy = treasuryCopy.proposal;
 
@@ -34,26 +38,8 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
 
 function NotFound({ message, retry }: { message: string; retry?: () => void }) {
   const { contractId } = useTreasury();
-  return (
-    <TreasuryScreen title={copy.unknownTitle}>
-      <Notice
-        tone="danger"
-        title={message}
-        action={
-          <div className="flex flex-col gap-3">
-            {retry && (
-              <Button variant="secondary" icon="retry" onClick={retry}>
-                {shared.common.retry}
-              </Button>
-            )}
-            <Button asChild variant="secondary">
-              <Link href={treasuryRoutes.home(contractId)}>{copy.back}</Link>
-            </Button>
-          </div>
-        }
-      />
-    </TreasuryScreen>
-  );
+  const home = { href: treasuryRoutes.home(contractId), label: copy.back };
+  return <LoadFailed title={copy.unknownTitle} back={home} heading={message} leave={{ ...home, icon: "treasury" }} retry={retry} />;
 }
 
 interface Loaded {
@@ -69,6 +55,8 @@ function OneProposal({ id }: { id: bigint }) {
   const title = copy.title(String(id));
   const [reading, setReading] = useState(false);
   const last = useRef<Loaded | null>(null);
+  const skeleton = useSkeletonClass();
+  const now = useLedgerNow(); // here, so that it is read at the same time as the proposal
 
   const query = useQuery(async (): Promise<Loaded> => {
     try {
@@ -97,12 +85,17 @@ function OneProposal({ id }: { id: bigint }) {
 
   if (query.status === "loading") {
     return (
-      <TreasuryScreen title={title} back={back}>
+      <TreasuryScreen title={title} back={back} width="full">
         <p role="status" className="sr-only">
           {shared.common.loading}
         </p>
-        <Skeleton className="h-36" />
-        <Skeleton className="h-48" />
+        <Layout
+          className={skeleton}
+          content={<Skeleton className="h-60" />}
+          action={<Skeleton className="h-56" />}
+          votes={<Skeleton className="h-60" />}
+          steps={<Skeleton className="h-72" />}
+        />
       </TreasuryScreen>
     );
   }
@@ -112,83 +105,126 @@ function OneProposal({ id }: { id: bigint }) {
       return <NotFound message={errorMessage(query.error)} retry={reload} />;
     }
     return (
-      <TreasuryScreen title={title} back={back}>
-        <Notice
-          tone="danger"
-          title={copy.failedTitle}
-          action={
-            <Button variant="secondary" icon="retry" onClick={reload}>
-              {shared.common.retry}
-            </Button>
-          }
-        >
-          {errorMessage(query.error)}
-        </Notice>
-      </TreasuryScreen>
+      <LoadFailed title={title} back={back} heading={copy.failedTitle} retry={reload}>
+        {errorMessage(query.error)}
+      </LoadFailed>
     );
   }
 
   const { kind } = query.data.proposal;
   return (
-    <TreasuryScreen title={title} description={kind.tag === "Payment" ? copy.payment : copy.settingsChange} back={back}>
+    <TreasuryScreen
+      title={title}
+      description={kind.tag === "Payment" ? copy.payment : copy.settingsChange}
+      back={back}
+      action={<RefreshButton onClick={refresh} loading={reading} />}
+      width="full"
+    >
       {(stale || query.data.stale) && (
         <Notice tone="warning" title={copy.staleTitle}>
           {copy.stale}
         </Notice>
       )}
-      <ProposalBody {...query.data} refresh={refresh} />
-      <Button variant="secondary" icon="retry" loading={reading} loadingLabel={copy.refreshing} onClick={refresh}>
-        {copy.refresh}
-      </Button>
+      <ProposalBody {...query.data} now={now} refresh={refresh} />
     </TreasuryScreen>
+  );
+}
+
+/**
+ * On a desktop, what you can do and the votes stay in view in the right column. On a phone the
+ * votes come after the steps. The DOM order is for a screen reader: content, action, votes, rest.
+ */
+function Layout({
+  content,
+  action,
+  votes,
+  steps,
+  rest,
+  className,
+}: {
+  content: ReactNode;
+  action: ReactNode;
+  votes: ReactNode;
+  steps: ReactNode;
+  rest?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex flex-col gap-section lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_1fr] lg:items-start", className)}>
+      {content}
+      <div className="flex flex-col gap-section max-lg:contents lg:sticky lg:top-(--rail-top,32px) lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        {action}
+        <div className="max-lg:order-2">{votes}</div>
+      </div>
+      <div className="flex flex-col gap-section max-lg:contents">
+        <div className="max-lg:order-1">{steps}</div>
+        {rest && <div className="flex flex-col gap-section max-lg:order-3">{rest}</div>}
+      </div>
+    </div>
   );
 }
 
 function ProposalBody({
   proposal,
   votes,
+  now,
   refresh,
 }: Loaded & {
+  now: bigint | null;
   /** Reads the proposal and the treasury again. */
   refresh: () => void;
 }) {
   const { contractId, status } = useTreasury();
-  const { address } = useWallet();
-  const now = useLedgerNow();
+  const { address, signer } = useWallet();
+  const memo = useMemoCheck(proposal.memo_hash);
   const ends = stepEnds(proposal);
   const stepEnded = ends !== null && now !== null && now >= ends;
   useProgress(contractId, proposal, stepEnded, refresh);
 
   // With fewer members than the quorum, the contract needs only all of them.
   const effective = { ...proposal, cancel_quorum: Math.min(proposal.cancel_quorum, status.members.length) };
+  const isMember = address !== null && status.members.includes(address);
   const own = votes.find(({ member }) => member === address);
 
   return (
-    <>
-      <ProposalContent proposal={proposal} address={address} />
-      <ProposalSteps proposal={proposal} now={now} />
-      {now === null ? (
-        <Section title={copy.action}>
-          <Skeleton className="h-12" />
-        </Section>
-      ) : (
-        // Takes the focus when the wallet connects, because ActionArea then starts again.
-        <div tabIndex={-1} className="outline-none">
-          <ActionArea
-            key={address}
-            proposal={effective}
-            votes={own ?? { vote: undefined, votedToCancel: false }}
-            now={now}
-            onDone={refresh}
-            isMember={address !== null && status.members.includes(address)}
-            stepEnded={stepEnded}
-          />
-        </div>
-      )}
-      <MemoCheck hash={proposal.memo_hash} />
-      <ProposalVotes proposal={effective} votes={votes} address={address} />
-      <Rules proposal={proposal} memberCount={status.members.length} />
-    </>
+    <Layout
+      content={<ProposalContent proposal={proposal} address={address} />}
+      action={
+        now === null ? (
+          // Nothing comes here when the proposal is closed.
+          ends !== null && (
+            <div className={SKELETON_NOW}>
+              <Skeleton className="h-56" />
+            </div>
+          )
+        ) : (
+          // Takes the focus when the wallet connects, because ActionArea then starts again.
+          <div tabIndex={-1} className="outline-none empty:hidden">
+            <ActionArea
+              key={address}
+              proposal={effective}
+              votes={own ?? { vote: undefined, votedToCancel: false }}
+              now={now}
+              onDone={refresh}
+              memoKnown={memo.known !== null}
+              isMember={isMember}
+              stepEnded={stepEnded}
+            />
+          </div>
+        )
+      }
+      steps={
+        // The action says the same to who can act.
+        <ProposalSteps proposal={proposal} now={now} explain={ends === null || signer === null || !(isMember || proposal.phase === "Executable")} />
+      }
+      votes={<ProposalVotes proposal={effective} votes={votes} address={address} canVote={signer !== null && own !== undefined && !own.vote} />}
+      rest={
+        <>
+          <MemoCheck memo={memo} />
+          <Rules proposal={proposal} memberCount={status.members.length} />
+        </>
+      }
+    />
   );
 }
 
@@ -222,23 +258,26 @@ function useProgress(contractId: string, proposal: ProposalState, stepEnded: boo
   }, [contractId, id, open, progress, stepEnded, refresh]);
 }
 
-/** The proposal keeps its own rules, so these are not the treasury's settings of today. */
+/**
+ * The proposal keeps its own rules, so these are not the treasury's settings of today. The votes
+ * say the number of approvals, and in the delay also the number of cancel votes.
+ */
 function Rules({ proposal, memberCount }: { proposal: ProposalState; memberCount: number }) {
   const canCancel = proposal.phase === "Voting" || proposal.phase === "Revealing" || proposal.phase === "Approved";
+  const showQuorum = proposal.phase === "Voting" || proposal.phase === "Revealing";
   return (
-    <Section title={copy.rules}>
-      <Card className="flex flex-col gap-4">
+    <Panel title={copy.rules}>
+      <div className="flex flex-col gap-3">
         <Facts>
-          <Fact label={copy.threshold}>{proposal.threshold}</Fact>
-          <Fact label={copy.cancelQuorum}>{proposal.cancel_quorum}</Fact>
+          {showQuorum && <Fact label={copy.cancelQuorum}>{proposal.cancel_quorum}</Fact>}
           <Fact label={copy.delay}>{formatDuration(proposal.execution_delay)}</Fact>
           <Fact label={proposal.kind.tag === "Payment" ? copy.expiry : copy.expiryChange}>{formatDuration(proposal.expiry)}</Fact>
         </Facts>
         {canCancel && proposal.cancel_quorum > memberCount && (
           <p className="text-label text-text-1">{copy.fewerMembers(proposal.cancel_quorum, memberCount)}</p>
         )}
-        <p className="text-label text-text-2">{copy.rulesNote}</p>
-      </Card>
-    </Section>
+        <p className="text-label font-normal text-text-2">{copy.rulesNote}</p>
+      </div>
+    </Panel>
   );
 }

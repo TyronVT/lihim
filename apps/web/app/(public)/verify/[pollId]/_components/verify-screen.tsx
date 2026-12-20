@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useId, useMemo, useState } from "react";
 import {
   Button,
   Card,
@@ -17,6 +18,7 @@ import {
   Section,
   ShellHeader,
   Skeleton,
+  SummaryList,
   TurnoutMeter,
   type DataTableColumn,
 } from "@/components";
@@ -27,11 +29,9 @@ import { useQuery } from "@/lib/data/hooks";
 import { env } from "@/lib/env";
 import { formatCount, formatDate, formatTime } from "@/lib/format";
 import { optionLabel } from "@/lib/poll";
+import { LANDING } from "@/lib/routes";
 
 const PAGE_SIZE = 50;
-
-/** Desktop answers panel: scrolls inside itself past 20 rows (56 px rows + the header row). */
-const TABLE_MAX_HEIGHT = "calc(21 * 3.5rem)";
 
 /**
  * What the public record has for this link:
@@ -104,7 +104,7 @@ function contractUrl(contractId: string): string | null {
 /**
  * L9 — Verify this poll (public, no session, no cookies). Compact: the focused top bar (R8)
  * instead of an AppBar, then the compact order. ≥ lg (focused shell, 960): ShellHeader with the
- * question and the intro line, the summary in one row, tally and every answer side by side.
+ * question and the intro line; the new count and the summary stay in view beside all the answers.
  */
 export function VerifyScreen({ pollId }: { pollId: string }) {
   const query = useQuery(() => loadRecord(pollId), [pollId]);
@@ -135,7 +135,15 @@ export function VerifyScreen({ pollId }: { pollId: string }) {
         {record?.kind === "missing" && (
           <>
             <h1 className="sr-only lg:hidden">{copy.verify.title}</h1>
-            <EmptyState illustration="verified" title={copy.verify.notFound} />
+            <EmptyState
+              illustration="verified"
+              title={copy.verify.notFound}
+              action={
+                <Button asChild variant="secondary" icon="arrowRight">
+                  <Link href={LANDING}>{copy.verify.goHome}</Link>
+                </Button>
+              }
+            />
           </>
         )}
         {record?.kind === "open" && <StillOpen poll={record.poll} />}
@@ -149,10 +157,10 @@ export function VerifyScreen({ pollId }: { pollId: string }) {
  * Compact heading block: the h1 (the top bar has none), the group, and the R8 intro line.
  * Hidden at ≥ lg, where the ShellHeader shows the same things.
  */
-function IntroHeader({ title, groupName, illustration }: { title: string; groupName?: string; illustration?: boolean }) {
+function IntroHeader({ title, groupName }: { title: string; groupName?: string }) {
   return (
     <div className={cn("flex flex-col gap-3", HIDE_IN_SHELL_LG)}>
-      <PageHeader level={1} illustration={illustration ? "verified" : undefined} title={title} description={groupName} />
+      <PageHeader level={1} title={title} description={groupName} />
       <p className="text-body text-text-2">{copy.verify.intro}</p>
     </div>
   );
@@ -163,20 +171,18 @@ function Recounting() {
   return (
     <>
       <div className={cn("flex flex-col gap-3", HIDE_IN_SHELL_LG)}>
-        <Skeleton className="size-16" />
         <Skeleton className="h-8 w-3/4" />
         <Skeleton className="h-5 w-full" />
       </div>
-      <Skeleton className="h-36 lg:h-24" />
       <div className="grid grid-cols-1 gap-section lg:grid-cols-2">
         <Section title={copy.verify.recounted}>
+          <p role="status" className="text-body text-text-2">
+            {copy.verify.recounting}
+          </p>
           <Card className="flex flex-col gap-5">
             <Skeleton className="h-10" />
             <Skeleton className="h-10" />
           </Card>
-          <p role="status" className="text-label text-text-2">
-            {copy.verify.recounting}
-          </p>
         </Section>
         <Skeleton className="hidden h-80 lg:block" />
       </div>
@@ -189,9 +195,10 @@ function StillOpen({ poll }: { poll: Poll }) {
   const when = `${formatDate(poll.closesAt)}, ${formatTime(poll.closesAt)}`;
   return (
     <>
-      <IntroHeader title={poll.title} illustration />
-      <Notice tone="info" icon="closing" title={copy.verify.stillOpen(when)}>
-        <TurnoutMeter answered={poll.votersCount} total={poll.frozenSize} className="mt-2" />
+      <IntroHeader title={poll.title} />
+      <Notice tone="info" icon="closing" title={copy.verify.stillOpenTitle}>
+        {copy.verify.stillOpen(when)}
+        <TurnoutMeter answered={poll.votersCount} total={poll.frozenSize} className="mt-3" />
       </Notice>
     </>
   );
@@ -203,69 +210,62 @@ function AuditView({ audit }: { audit: PollAudit }) {
 
   return (
     <>
-      <IntroHeader title={audit.title} groupName={audit.groupName} illustration />
+      <IntroHeader title={audit.title} groupName={audit.groupName} />
 
-      <Section title={copy.verify.summary}>
-        <Card className="flex flex-col gap-5">
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto] lg:gap-x-6">
-            <SummaryItem term={copy.verify.closedOn}>
-              {formatDate(audit.closedAt)}, {formatTime(audit.closedAt)}
-            </SummaryItem>
-            <SummaryItem term={copy.verify.membersAtOpen}>
-              <span className="tabular">{formatCount(audit.frozenSize)}</span>
-            </SummaryItem>
-            <SummaryItem term={copy.verify.answers}>
-              <span className="tabular">{formatCount(audit.votersCount)}</span>
-            </SummaryItem>
-            <SummaryItem term={copy.verify.groupFingerprint} className="col-span-2 sm:col-span-3 lg:col-span-1">
-              <HashChip value={audit.frozenRoot} label={copy.verify.groupFingerprint} head={10} tail={8} />
-            </SummaryItem>
-          </dl>
-        </Card>
-      </Section>
+      <div className="grid animate-fade-in grid-cols-1 gap-section lg:grid-cols-2 lg:items-start">
+        <div className="flex min-w-0 flex-col gap-section lg:sticky lg:top-(--rail-top,32px)">
+          <Section title={copy.verify.recounted}>
+            {result.matches ? (
+              <>
+                <p role="status" className="flex items-start gap-2 text-body text-text-1">
+                  <Icon icon="verified" className="mt-0.5 shrink-0 text-success" />
+                  {copy.verify.recountMatches}
+                </p>
+                <Card className="flex flex-col gap-5">
+                  {result.tally.map((row) => (
+                    <ResultBar
+                      key={row.value}
+                      label={rowLabel(audit, row)}
+                      count={row.count}
+                      total={result.counted}
+                      leading={result.leading.includes(row.value)}
+                    />
+                  ))}
+                </Card>
+              </>
+            ) : (
+              <Mismatch audit={audit} result={result} />
+            )}
+          </Section>
 
-      <div className="grid grid-cols-1 gap-section lg:grid-cols-2 lg:items-start">
-        <Section title={copy.verify.recounted}>
-          <Card className="flex flex-col gap-5">
-            {result.tally.map((row) => (
-              <ResultBar
-                key={row.value}
-                label={rowLabel(audit, row)}
-                count={row.count}
-                total={result.counted}
-                leading={result.leading.includes(row.value)}
-              />
-            ))}
-          </Card>
-          {result.matches ? (
-            <p role="status" className="flex items-start gap-2 text-label text-success">
-              <Icon icon="verified" className="mt-0.5 shrink-0" />
-              {copy.verify.recountMatches}
-            </p>
-          ) : (
-            <Mismatch audit={audit} result={result} />
-          )}
-        </Section>
+          <Section title={copy.verify.summary}>
+            <SummaryList
+              className="bg-surface"
+              items={[
+                { label: copy.verify.answers, value: formatCount(audit.votersCount) },
+                { label: copy.verify.membersAtOpen, value: formatCount(audit.frozenSize) },
+                { label: copy.verify.closedOn, value: `${formatDate(audit.closedAt)}, ${formatTime(audit.closedAt)}` },
+                {
+                  label: copy.verify.groupFingerprint,
+                  value: <HashChip value={audit.frozenRoot} label={copy.verify.groupFingerprint} className="lg:-my-3" />,
+                },
+              ]}
+            />
+          </Section>
+        </div>
 
         <AnswerList audit={audit} />
       </div>
 
       <footer className="flex flex-col gap-3 border-t border-border pt-6">
-        <p className="text-label text-text-1">
-          {copy.verify.footer}
-          <sup aria-hidden className="ml-0.5 text-text-3">
-            1
-          </sup>
-        </p>
-        <p className="text-caption text-text-3">
-          <span aria-hidden>1 </span>
-          {copy.verify.footnote}{" "}
+        <p className="text-label text-text-2">
+          {copy.verify.footer} {copy.verify.footnote}{" "}
           {link && (
             <a
               href={link}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-text-2 underline underline-offset-4 hover:text-text-1"
+              className="text-text-1 underline underline-offset-4 hover:no-underline"
             >
               {copy.verify.footnoteLink}
               {/* Outside link: trailing, sized to the caption line. */}
@@ -320,23 +320,14 @@ function Mismatch({ audit, result }: { audit: PollAudit; result: ReturnType<type
   );
 }
 
-function SummaryItem({ term, children, className }: { term: string; children: ReactNode; className?: string }) {
-  return (
-    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <dt className="text-caption text-text-2">{term}</dt>
-      <dd className="text-body text-text-1">{children}</dd>
-    </div>
-  );
-}
-
 /**
  * "Every answer": compact keeps the "Show all" expand (paged in 50s); ≥ lg shows the DataTable
- * right away, scrolling inside its panel past 20 rows. Only one is displayed at a time.
+ * right away, also paged, in the scroll of the page. Only one is displayed at a time.
  */
 function AnswerList({ audit }: { audit: PollAudit }) {
   const total = audit.rows.length;
   return (
-    <Section title={copy.verify.tableTitle} action={<span className="hidden text-label text-text-2 tabular lg:inline">{formatCount(total)}</span>}>
+    <Section title={copy.verify.tableTitle}>
       {total === 0 ? (
         <p className="text-body text-text-2">{copy.verify.noRows}</p>
       ) : (
@@ -358,6 +349,7 @@ type IndexedRow = AuditRow & { index: number };
 
 function AnswerDataTable({ audit }: { audit: PollAudit }) {
   const rows = useMemo<IndexedRow[]>(() => audit.rows.map((r, i) => ({ ...r, index: i + 1 })), [audit.rows]);
+  const [shown, setShown] = useState(PAGE_SIZE);
   const columns: DataTableColumn<IndexedRow>[] = [
     {
       key: "index",
@@ -380,13 +372,19 @@ function AnswerDataTable({ audit }: { audit: PollAudit }) {
     },
   ];
   return (
-    <DataTable
-      columns={columns}
-      rows={rows}
-      rowKey={(r) => r.nullifier}
-      caption={copy.verify.tableTitle}
-      maxHeight={TABLE_MAX_HEIGHT}
-    />
+    <>
+      <DataTable columns={columns} rows={rows} rowKey={(r) => r.nullifier} caption={copy.verify.tableTitle} limit={shown} />
+      <ShowMore shown={shown} total={rows.length} onShow={setShown} />
+    </>
+  );
+}
+
+function ShowMore({ shown, total, onShow }: { shown: number; total: number; onShow: (n: number) => void }) {
+  if (shown >= total) return null;
+  return (
+    <Button variant="secondary" icon="chevronDown" onClick={() => onShow(shown + PAGE_SIZE)}>
+      {copy.verify.showMore(Math.min(PAGE_SIZE, total - shown))}
+    </Button>
   );
 }
 
@@ -401,8 +399,8 @@ function AnswerTable({ audit }: { audit: PollAudit }) {
   return (
     <div className="flex flex-col gap-card-gap">
       <Button variant="secondary" aria-expanded={open} aria-controls={regionId} onClick={() => setOpen((o) => !o)}>
+        <Icon icon="chevronDown" className={cn("transition-transform duration-appear ease-appear", open && "rotate-180")} />
         {open ? copy.verify.hideTable : copy.verify.showTable(total)}
-        <Icon icon="chevronDown" className={cn("transition-transform duration-base ease-standard", open && "rotate-180")} />
       </Button>
       <div id={regionId} hidden={!open} className="flex flex-col gap-3">
         <p className="text-caption text-text-2">{copy.verify.tableCaption}</p>
@@ -435,11 +433,7 @@ function AnswerTable({ audit }: { audit: PollAudit }) {
             </tbody>
           </table>
         </div>
-        {shown < total && (
-          <Button variant="ghost" onClick={() => setShown((n) => n + PAGE_SIZE)}>
-            {copy.verify.showMore(Math.min(PAGE_SIZE, total - shown))}
-          </Button>
-        )}
+        <ShowMore shown={shown} total={total} onShow={setShown} />
       </div>
     </div>
   );

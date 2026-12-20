@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Button, ConfirmSheet, Icon, Notice, Sheet, Skeleton, notify } from "@/components";
+import { Button, ConfirmSheet, CopyButton, Icon, Notice, Sheet, Skeleton } from "@/components";
 import { copy } from "@/lib/copy";
 import { repo, type ActiveInvite } from "@/lib/data";
 import { formatWhen } from "@/lib/format";
@@ -41,6 +41,7 @@ export function InviteSheet({ groupId, groupName, trigger }: InviteSheetProps) {
   const [view, setView] = useState<View>({ kind: "loading" });
   const [making, setMaking] = useState(false);
   const [confirmOff, setConfirmOff] = useState(false);
+  const [turnOffFailed, setTurnOffFailed] = useState(false);
   const [canShare] = useState(() => typeof navigator !== "undefined" && typeof navigator.share === "function");
 
   const mint = async () => {
@@ -75,15 +76,6 @@ export function InviteSheet({ groupId, groupName, trigger }: InviteSheetProps) {
 
   const url = view.kind === "link" && view.invite.url ? absoluteUrl(view.invite.url) : "";
 
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      notify.success(copy.group.inviteCopied);
-    } catch {
-      notify.error(copy.common.copyFailed);
-    }
-  };
-
   const share = async () => {
     try {
       await navigator.share({ title: groupName, text: copy.invite.shareText(groupName), url });
@@ -97,35 +89,31 @@ export function InviteSheet({ groupId, groupName, trigger }: InviteSheetProps) {
     try {
       await repo.revokeInvite(view.invite.id);
     } catch (e) {
-      notify.error(copy.invite.turnOffFailed);
+      setTurnOffFailed(true);
       throw e; // keeps the confirm open
     }
     setView({ kind: "off" });
   };
 
-  const makeNew = (
-    <Button icon="invite" variant={view.kind === "off" ? "primary" : "secondary"} onClick={mint} loading={making} loadingLabel={copy.invite.making}>
-      {copy.invite.makeNew}
-    </Button>
-  );
-
+  const loading = view.kind === "loading";
+  // While the link loads the sheet has its final shape, so nothing moves when the link arrives.
   const footer =
-    view.kind === "off" ? (
-      makeNew
-    ) : view.kind === "link" && view.invite.url ? (
+    view.kind === "failed" ? null : loading || url ? (
       <>
-        <Button icon="copy" onClick={copyLink}>
+        <CopyButton variant="primary" value={url} disabled={loading}>
           {copy.invite.copyCta}
-        </Button>
+        </CopyButton>
         {canShare && (
-          <Button variant="secondary" icon="share" onClick={share}>
+          <Button variant="secondary" size="large" icon="share" onClick={share} disabled={loading}>
             {copy.invite.shareCta}
           </Button>
         )}
       </>
-    ) : view.kind === "link" ? (
-      makeNew
-    ) : null;
+    ) : (
+      <Button icon="invite" onClick={mint} loading={making} loadingLabel={copy.invite.making}>
+        {copy.invite.makeNew}
+      </Button>
+    );
 
   return (
     <>
@@ -134,7 +122,7 @@ export function InviteSheet({ groupId, groupName, trigger }: InviteSheetProps) {
         onOpenChange={onOpenChange}
         trigger={trigger}
         title={copy.invite.title}
-        description={copy.invite.body(groupName)}
+        description={view.kind === "off" ? undefined : copy.invite.body(groupName)}
         footer={footer}
       >
         <div aria-live="polite" className="flex flex-col gap-3">
@@ -148,24 +136,23 @@ export function InviteSheet({ groupId, groupName, trigger }: InviteSheetProps) {
                 </Button>
               }
             />
-          ) : view.kind === "loading" ? (
-            <div className="flex flex-col gap-2">
-              <span className="text-label text-text-2">{copy.invite.making}</span>
-              <Skeleton className="h-12" />
-            </div>
           ) : view.kind === "off" ? (
-            <Notice tone="info" icon="invite" title={copy.invite.turnedOff} />
+            <p className="text-body text-text-2">{copy.invite.turnedOff}</p>
           ) : (
-            <LinkDetails invite={view.invite} url={url} onTurnOff={() => setConfirmOff(true)} />
+            <LinkDetails invite={view.kind === "link" ? view.invite : null} url={url} onTurnOff={() => setConfirmOff(true)} />
           )}
         </div>
       </Sheet>
 
       <ConfirmSheet
         open={confirmOff}
-        onOpenChange={setConfirmOff}
+        onOpenChange={(next) => {
+          setConfirmOff(next);
+          setTurnOffFailed(false);
+        }}
         title={copy.invite.turnOffTitle}
         body={copy.invite.turnOffBody}
+        error={turnOffFailed && copy.invite.turnOffFailed}
         confirmLabel={copy.invite.turnOffConfirm}
         confirmIcon="linkOff"
         busyLabel={copy.invite.turningOff}
@@ -176,33 +163,47 @@ export function InviteSheet({ groupId, groupName, trigger }: InviteSheetProps) {
   );
 }
 
-function LinkDetails({ invite, url, onTurnOff }: { invite: ActiveInvite; url: string; onTurnOff: () => void }) {
+/** `invite` null = it loads. */
+function LinkDetails({ invite, url, onTurnOff }: { invite: ActiveInvite | null; url: string; onTurnOff: () => void }) {
   return (
     <>
-      {url ? (
-        <label className="flex flex-col gap-2">
-          <span className="text-label text-text-2">{copy.invite.linkLabel}</span>
-          <input
-            readOnly
-            value={url}
-            onFocus={(e) => e.currentTarget.select()}
-            className="h-12 w-full rounded-sm border border-border-control bg-surface-raised px-3 font-mono text-mono text-text-1"
-          />
-        </label>
+      {!invite ? (
+        <>
+          <Skeleton className="h-12 rounded-sm" />
+          <span className="sr-only">{copy.common.loading}</span>
+        </>
+      ) : url ? (
+        <LinkField url={url} />
       ) : (
         <Notice tone="info" icon="invite" title={copy.invite.madeElsewhere} />
       )}
-      <p className="flex items-start gap-2 text-caption text-text-3">
-        <Icon icon="invite" size={16} className="mt-px shrink-0" />
-        <span>
-          <span className="tabular">{copy.invite.joined(invite.uses, invite.maxUses)}</span>
-          {" · "}
-          {invite.expiresAt ? copy.invite.expires(formatWhen(invite.expiresAt)) : copy.invite.noExpiry}
-        </span>
-      </p>
-      <Button icon="linkOff" variant="ghost" block={false} onClick={onTurnOff} className="-ml-2 self-start px-2 text-danger hover:text-danger">
+      {invite ? (
+        <p className="flex items-start gap-2 text-caption text-text-2">
+          <Icon icon="closing" size={16} className="mt-px shrink-0" />
+          <span>
+            {invite.expiresAt ? copy.invite.expires(formatWhen(invite.expiresAt)) : copy.invite.noExpiry}{" "}
+            <span className="tabular">{copy.invite.joined(invite.uses, invite.maxUses)}.</span>
+          </span>
+        </p>
+      ) : (
+        <Skeleton className="h-4.5 w-3/4" />
+      )}
+      <Button icon="linkOff" variant="ghost" block={false} disabled={!invite} onClick={onTurnOff} className="-ml-2 self-start px-2 text-danger hover:text-danger disabled:border-0 disabled:bg-transparent">
         {copy.invite.turnOff}
       </Button>
     </>
+  );
+}
+
+/** The link as a read-only field. 16 px on phones, because iOS zooms into a smaller field on focus. */
+export function LinkField({ url }: { url: string }) {
+  return (
+    <input
+      readOnly
+      aria-label={copy.invite.linkLabel}
+      value={url}
+      onFocus={(e) => e.currentTarget.select()}
+      className="h-12 w-full rounded-sm border border-border-control bg-surface-raised px-3 font-mono text-[1rem] text-ellipsis text-text-1 md:text-mono"
+    />
   );
 }

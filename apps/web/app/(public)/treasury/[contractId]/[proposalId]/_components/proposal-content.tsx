@@ -1,6 +1,7 @@
 "use client";
 
-import { Card, Section } from "@/components";
+import { Amount, Icon, Panel } from "@/components";
+import { cn } from "@/lib/cn";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { describeSettings } from "@/lib/treasury/describe";
 import { stepEnds } from "@/lib/treasury/proposals";
@@ -18,12 +19,10 @@ export function ProposalContent({ proposal, address }: { proposal: ProposalState
   const { token } = useTreasury();
   const { kind } = proposal;
   return (
-    <Section title={copy.content}>
-      <Card className="flex flex-col gap-4">
+    <Panel title={copy.content}>
+      <div className="flex flex-col gap-3">
         {kind.tag === "Payment" ? (
-          <p className="text-display break-words text-text-1 tabular">
-            {formatAmount(kind.values[0].amount)} {token.code}
-          </p>
+          <Amount size="number" value={formatAmount(kind.values[0].amount)} unit={token.code} />
         ) : (
           <SettingsChange change={kind.values[0]} proposal={proposal} address={address} />
         )}
@@ -38,8 +37,8 @@ export function ProposalContent({ proposal, address }: { proposal: ProposalState
           </Fact>
           <Fact label={copy.created}>{formatDateTime(proposal.created_at)}</Fact>
         </Facts>
-      </Card>
-    </Section>
+      </div>
+    </Panel>
   );
 }
 
@@ -56,7 +55,7 @@ function SettingsChange({ change, proposal, address }: { change: ConfigChange; p
   const nothing = settings.length === 0 && members.length === 0;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3 border-b border-border pb-3">
       <p className="text-body text-text-2">
         {proposal.phase === "Executed"
           ? copy.change.executed
@@ -67,7 +66,7 @@ function SettingsChange({ change, proposal, address }: { change: ConfigChange; p
               : copy.change.open}
       </p>
       <SettingsList settings={settings} members={members} address={address} />
-      {open && !nothing && <p className="text-label text-text-2">{copy.change.rest}</p>}
+      {open && !nothing && <p className="text-label font-normal text-text-2">{copy.change.rest}</p>}
     </div>
   );
 }
@@ -86,29 +85,38 @@ export function SettingsList({
     <>
       {settings.length > 0 && (
         <Facts>
-          {settings.map(({ key, label, old, value }) => (
-            <Fact key={key} label={label}>
-              {old && (
-                <span className="block text-label text-text-2">
-                  {copy.change.now}: {old}
-                </span>
-              )}
-              <span className="block font-medium">
-                {old && `${copy.change.next}: `}
+          {settings.map(({ key, label, old, value }) =>
+            old ? (
+              <div key={key} className="flex flex-col gap-1 py-3 first:pt-0">
+                <dt className="text-label text-text-2">{label}</dt>
+                <dd className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-body break-words text-text-1 tabular">
+                  <span className="text-text-2">{copy.change.now}</span>
+                  <span className="text-text-2">{old}</span>
+                  <span>{copy.change.next}</span>
+                  <span className="font-semibold">{value}</span>
+                </dd>
+              </div>
+            ) : (
+              <Fact key={key} label={label}>
                 {value}
-              </span>
-            </Fact>
-          ))}
+              </Fact>
+            ),
+          )}
         </Facts>
       )}
       {members.length > 0 && (
-        <div className="flex flex-col gap-1">
+        <div className={cn("flex flex-col gap-1", settings.length > 0 && "border-t border-border pt-3")}>
           <p className="text-label text-text-2">{copy.change.members}</p>
           <ul>
             {members.map(({ member, change }) => (
               <li key={member} className="flex flex-wrap items-center justify-between gap-x-4">
                 <Address value={member} you={member === address} />
-                {change && <span className="text-label text-text-1">{copy.change[change]}</span>}
+                {change && (
+                  <span className="ml-auto flex items-center gap-1.5 text-label text-text-1">
+                    <Icon icon={change === "added" ? "plus" : "minus"} size={16} className="text-text-2" />
+                    {copy.change[change]}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

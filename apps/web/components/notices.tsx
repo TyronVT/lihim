@@ -10,7 +10,7 @@ export interface AnonymityBannerProps {
   className?: string;
 }
 
-/** eye-off + one line, --surface-raised, radius 12. On L2, L5 and L6. */
+/** eye-off + one line, --surface-raised, radius 8. On L2, L5 and L6. */
 export function AnonymityBanner({ children = copy.anonymity.banner, className }: AnonymityBannerProps) {
   return (
     <div className={cn("flex items-start gap-3 rounded-md bg-surface-raised px-4 py-3 shadow-raised", className)}>
@@ -30,7 +30,7 @@ export interface SmallGroupWarningProps {
   /** Blocking only. */
   memberCount?: number;
   minMembers?: number;
-  /** Blocking only: e.g. an "Invite link" button. */
+  /** Blocking only: e.g. an "Invite members" button. */
   action?: ReactNode;
   className?: string;
 }
@@ -46,7 +46,7 @@ export function SmallGroupWarning({ variant = "inline", memberCount = 0, minMemb
     );
   }
   return (
-    <div role="alert" className={cn("flex flex-col gap-3 rounded-lg border border-warning/40 bg-surface p-card shadow-raised", className)}>
+    <div role="alert" className={cn("flex flex-col gap-3 rounded-lg border border-border bg-surface p-card shadow-raised", className)}>
       <div className="flex items-start gap-3">
         <Icon icon="warning" className="mt-0.5 shrink-0 text-warning" />
         <div className="flex flex-col gap-1">
@@ -79,8 +79,8 @@ export interface NoticeProps {
 }
 
 /**
- * Status card with icon + words (status is never colour-only). E.g. L6 already-answered:
- * <Notice tone="danger" title={copy.vote.alreadyAnswered}>{copy.vote.alreadyAnsweredBody}</Notice>
+ * Status card with icon + words. Only the icon has the tone (status is never colour-only). E.g. L6 already-answered:
+ * <Notice icon="success" title={copy.vote.alreadyAnswered}>{copy.vote.alreadyAnsweredBody}</Notice>
  * and the network-failure message.
  */
 export function Notice({ tone = "info", title, children, icon, action, className }: NoticeProps) {
@@ -92,8 +92,8 @@ export function Notice({ tone = "info", title, children, icon, action, className
     >
       <div className="flex items-start gap-3">
         <Icon icon={icon ?? t.icon} className={cn("mt-0.5 shrink-0", t.className)} />
-        <div className="flex flex-col gap-1">
-          <p className={cn("text-heading", tone === "info" ? "text-text-1" : t.className)}>{title}</p>
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="text-heading wrap-anywhere text-text-1">{title}</p>
           {children && <div className="text-body text-text-2">{children}</div>}
         </div>
       </div>

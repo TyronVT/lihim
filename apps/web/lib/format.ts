@@ -49,6 +49,12 @@ export function formatCount(n: number): string {
   return numberFmt.format(n);
 }
 
+/** "1234567.5" → "1,234,567.5". As text, because an amount can have more digits than a number keeps. */
+export function groupDigits(value: string): string {
+  const [whole = "", ...fraction] = value.split(".");
+  return [whole.replace(/\B(?=(\d{3})+$)/g, ","), ...fraction].join(".");
+}
+
 /** Whole-number percent of `part / whole` ("48%"). 0 when whole is 0. */
 export function formatPercent(part: number, whole: number): string {
   if (whole <= 0) return "0%";

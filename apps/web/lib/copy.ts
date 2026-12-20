@@ -36,7 +36,9 @@ export const copy = {
 
   common: {
     back: "Back",
+    backTo: (place: string) => `Back to ${place}`,
     close: "Close",
+    undo: "Undo",
     cancel: "Cancel",
     confirm: "Confirm",
     copy: "Copy",
@@ -60,10 +62,10 @@ export const copy = {
 
   members: {
     count: (n: number) => `${fmt(n)} ${plural(n, "member", "members")}`,
-    countLabel: (n: number) => plural(n, "member", "members"),
     rosterNote: "Only you can see this list. Members can see only the count.",
     joined: (date: string) => `Joined ${date}`,
     remove: "Remove",
+    removing: "Removing…",
     removeTitle: (name: string) => `Remove ${name}?`,
     // D5: removal is off-chain only (roster, invites, reminders, future polls). Polls that
     // opened while they were a member froze them into that poll's member list.
@@ -78,7 +80,7 @@ export const copy = {
     blockedTitle: "The group does not have sufficient members for a poll",
     blockedBody: (min: number, current: number) =>
       `A poll needs a minimum of ${fmt(min)} members. This prevents guesses about who gave which answer. ` +
-      `The group has ${fmt(current)}. Invite ${fmt(Math.max(min - current, 0))} more members to start.`,
+      `Invite ${fmt(Math.max(min - current, 0))} more ${plural(min - current, "member", "members")} to start.`,
     minSizeHelp:
       "A poll cannot open in a group smaller than this. In a very small group, people can guess who gave which answer.",
   },
@@ -95,23 +97,28 @@ export const copy = {
 
   vote: {
     proving: "Proving that you are a member…",
-    provingReduced: "Proving…",
     slow: "This takes more time on some phones. Do not close this page.",
     recorded: "Your answer is recorded anonymously",
-    alreadyAnswered: "You answered this poll before.",
+    alreadyAnswered: "You answered this poll",
     alreadyAnsweredBody: "Each member answers one time. Lihim counted your answer. Nobody can see your answer.",
-    notSent: "Lihim did not send your answer. Nothing is recorded. Check your connection and try again.",
-    invalid: "Lihim cannot record this answer. Refresh the page and try again.",
+    notSent: "Lihim did not send your answer. Nothing is recorded. Send it again.",
+    /** No reply from the relay: the answer can be recorded, so this text must not say that it is not. */
+    noReply: "The network did not reply. Lihim does not know if your answer is recorded. Send it again. It counts only one time.",
+    busy: "Lihim is busy now. Nothing is recorded. Wait a moment, then send your answer again.",
+    invalid: "Lihim cannot record this answer. Refresh the poll, then send your answer again.",
+    refresh: "Refresh the poll",
     notMember: "You were not a member when this poll opened. You cannot answer it.",
     pollClosed: "This poll is closed.",
     /** P4: L6 instruction line. */
     pickThenSend: "Select an answer, then send it. You cannot change your answer after you send it.",
     /** P4: the pinned primary (compact) / button under the options (expanded). */
     send: "Send answer",
+    /** The same button after a failure. */
+    sendAgain: "Send again",
     /** X2 joined-after-open: the text link (no primary). */
     backToGroup: "Back to group",
     /** Expanded only, under the options (draft copy). Pass the number of choices (2–8, or 5 for a rating). */
-    keyboardHint: (max: number) => `Push 1–${max} to select an answer. Then push Enter to send it.`,
+    keyboardHint: (max: number) => `Press 1–${max} to select an answer. Then press Enter to send it.`,
     /** The send button while proving/relaying; the live region carries `proving` (draft copy). */
     sending: "Sending…",
     ratingMin: "Not good",
@@ -124,34 +131,32 @@ export const copy = {
     notOpenYet: "This poll is not open.",
     notOpenYetBody: "You can answer after the poll opens.",
     closedBody: "This poll does not accept answers now. The results are final.",
-    proveFailedBody: "Nothing is recorded. Wait a moment and try again.",
+    proveFailedBody: "Lihim did not prepare your answer. Nothing is recorded. Wait a moment, then send it again.",
   },
 
   results: {
     turnout: (answered: number, total: number) =>
       `${fmt(answered)} of ${fmt(total)} ${plural(total, "member", "members")} answered`,
-    hiddenUntil: (time: string) => `The results show when the poll closes at ${time}.`,
-    verified: "All answers are verified",
-    average: (avg: string) => `Average rating ${avg} out of 5`,
+    hiddenUntil: (time: string) => `The results show when the poll closes: ${time}.`,
+    verified: "All answers are verified.",
     leading: (label: string) => label,
     tie: "Tie",
-    noAnswers: "No answers yet.",
+    noAnswers: "No answers yet",
+    noAnswersClosed: "No member answered this poll",
+    averageLabel: "Average rating",
+    averageUnit: "out of 5",
+    /** The button to the verify page. */
+    checkCount: "Check the count",
     title: "Results",
-    /** "17 of 23 answers · 74%" under the leading option. */
-    leadingDetail: (count: number, total: number, pct: string) =>
-      `${fmt(count)} of ${fmt(total)} ${plural(total, "answer", "answers")} · ${pct}`,
     tiedOptions: (labels: string[]) => labels.join(" · "),
     live: "Live count. It can change until the poll closes.",
-    final: "Final results.",
-    tally: "Count",
-    turnoutLabel: "Members who answered",
     hiddenNote: "While the poll is open, all members see only the number of answers. This includes the admin.",
     smallGroupBody:
       "In a group this small, people can sometimes guess who gave which answer. This is more possible when almost all answers are the same.",
     /** R15: shown instead of the verified badge while the poll is open. */
     verifyAfterClose: "After the poll closes, anyone can check the count.",
     /** Expanded rail, under the verified badge (draft copy; "public record" stays L9-only). */
-    verifyRailBody: "Anyone can count all answers again on the verify page. The answers show no names.",
+    verifyRailBody: "Anyone can count them again on the verify page. They show no names.",
     /** UC14 freshness under turnout. Pass formatAgo(result.updatedAt): "Updated a minute ago". */
     updated: (ago: string) => `Updated ${ago}`,
   },
@@ -167,7 +172,6 @@ export const copy = {
     kindRating: "Rating 1–5",
     hideResults: "Hide the results until the poll closes",
     hideResultsHelp: "While the poll is open, members see only the number of answers.",
-    maxOptions: "Maximum 8 options.",
   },
 
   group: {
@@ -178,7 +182,8 @@ export const copy = {
     newPoll: "New poll",
     adminTag: "Admin",
     members: "Members",
-    invite: "Invite link",
+    /** Opens the sheet with the link. */
+    invite: "Invite members",
     inviteCopied: "Invite link copied",
     noPollsTitle: "No polls yet",
     noPollsBody: "When the admin opens a poll, it shows here.",
@@ -186,15 +191,11 @@ export const copy = {
     openPollsCount: (n: number) => `${fmt(n)} open ${plural(n, "poll", "polls")}`,
     /** Expanded page header context line on L3. */
     adminContext: "You are the admin",
-    manageMembers: "Manage members",
-    about: "About",
-    minSize: (n: number) => `Minimum size ${fmt(n)}`,
   },
 
   /** L1. */
   createGroup: {
     title: "Create group",
-    heading: "Create a group",
     intro: "Members join with an invite link. You will see who joined. You will not see the answers of a member.",
     name: "Group name",
     namePlaceholder: "Art Club",
@@ -215,21 +216,11 @@ export const copy = {
     /** S5: the button label while the passkey prompt signs the group. */
     creating: "Creating…",
     failed: "Lihim cannot create the group. Try again.",
-    /** ≥ 1280 rail: static "How groups work" card. Below that, the field hints carry it. (draft copy) */
-    howTitle: "How groups work",
-    howWhoTitle: "Who sees what",
-    howWhoBody: "You see who joined. Members see only the number of members. Nobody sees the answers of a member. This includes you.",
-    howMinTitle: "Why a minimum size",
-    howMinBody: "A poll cannot open in a group smaller than this. In a very small group, people can guess who gave which answer.",
-    howInviteTitle: "What an invite link does",
-    howInviteBody:
-      "Anyone with the link can join until it expires or until it is full. Each person joins with their own passkey. You can turn off the link on the group page.",
     // success state
     readyTitle: (name: string) => `${name} is ready`,
     readyBody: "Send this link to your members. Each person joins with their own passkey.",
     linkExpires: (when: string) => `The link works until ${when}.`,
     readyMin: (n: number) => `Polls can open when the group has ${fmt(n)} members.`,
-    linkLabel: "Invite link",
     copyLink: "Copy link",
     share: "Share",
     shareText: (name: string) => `Join ${name} on Lihim. Lihim has anonymous polls for the group.`,
@@ -242,20 +233,21 @@ export const copy = {
     title: "Group",
     adminCaption: "Only you see the names. Members see only the number of members.",
     memberCaption: (createdBy: string) => `Created by ${createdBy}`,
-    adminActions: "Admin actions",
     noPastTitle: "No closed polls yet",
+    /** Open polls is empty, but the group has past results. */
+    noOpenTitle: "No open polls",
     noPastBody: "The results show here after a poll closes.",
-    newPollCta: "Ask the group",
+    showMore: (n: number) => `Show ${fmt(n)} more`,
     switchTitle: "Your groups",
     allGroups: "All groups",
     current: "Current group",
+    /** Why a group has a minimum: the number alone says nothing. */
+    minSize: (n: number) => `A poll needs a minimum of ${fmt(n)} members.`,
     notFoundTitle: "Lihim cannot find this group",
     notFoundBody: "The group can be removed, or you are not a member. Ask the admin for an invite link.",
     home: "Your groups",
     /** R10 poll card meta: "16 of 31 answered". Turnout only, never who. */
     cardTurnout: (answered: number, total: number) => `${fmt(answered)} of ${fmt(total)} answered`,
-    /** Accessible name of the L3 overflow (members: Leave group). */
-    groupOptions: "Group options",
     /** Accessible name of the L3 rail / compact overview block. */
     overviewLabel: "About this group",
   },
@@ -282,7 +274,7 @@ export const copy = {
     turnOffBody: "People with the link cannot join after this. Current members stay in the group.", // (draft copy)
     turnOffConfirm: "Turn off link",
     turningOff: "Turning off…",
-    turnedOff: "The link is off. People with the link cannot join.",
+    turnedOff: "The link is off. New members cannot join until you make a new link.",
     turnOffFailed: "Lihim cannot turn off the link. Try again.",
     makeNew: "Make a new link",
     /** Supabase keeps only a hash of the link, so a link made on another device can't be shown (draft copy). */
@@ -310,27 +302,25 @@ export const copy = {
     filterLabel: "Find a member",
     /** L4 collapsed section (X4). */
     removedSection: (n: number) => `Removed (${fmt(n)})`,
-    activeCount: (n: number) => `${fmt(n)} active`,
     colName: "Name",
     colJoined: "Joined",
     colRole: "Role",
     colActions: "Actions",
     roleMember: "Member",
-    removedOn: "Removed",
     filterPlaceholder: "Name",
     noMatch: "No member has this name.",
     listLabel: "Member list",
     removeFailed: "Lihim cannot remove this member. Try again.",
-    inviteCta: "Invite members",
     /** Keyboard hint drawn inside the search field at ≥ lg (spec §3: "/" focuses the member search). */
     searchKey: "/",
     removedListLabel: "Removed members",
+    showMore: (n: number) => `Show ${fmt(n)} more`,
   },
 
   /** L5. */
   newPoll: {
     title: "New poll",
-    heading: (group: string) => `Ask ${group}`,
+    heading: (group: string) => `New poll in ${group}`,
     kindLabel: "Poll type",
     question: "Question",
     questionPlaceholder: "Where do we go for the retreat this term?",
@@ -352,6 +342,7 @@ export const copy = {
     preset1w: "1 week",
     presetCustom: "Custom",
     customLabel: "Closes on",
+    customHint: "1 hour to 30 days from now.",
     closingTooSoon: "Select a time that is a minimum of 1 hour from now.",
     closingTooFar: "A poll can stay open for a maximum of 30 days.",
     liveResultsHelp: "While the poll is open, members see the results change.",
@@ -361,21 +352,18 @@ export const copy = {
     openCta: "Open poll",
     opening: "Opening…",
     failed: "Lihim cannot open the poll. Try again.",
-    blockedInvite: "Invite link",
     /** R7 review sheet (compact/medium). */
     reviewTitle: "Check the poll before it opens",
     reviewBody: "You cannot change a poll after it opens.",
-    reviewEdit: "Edit",
-    reviewWho: (n: number) => `${fmt(n)} ${plural(n, "member", "members")} can answer`,
-    reviewHidden: "The results are hidden until the poll closes",
-    reviewLive: "The results show while the poll is open",
+    reviewEdit: "Change",
+    reviewHidden: "Hidden until the poll closes",
+    reviewLive: "Show while the poll is open",
     /** Expanded preview rail. */
     previewTitle: "What members will see",
     /** After "Open poll" (P6): goes to L3 with an Opening… row. */
     openingToast: "The poll is opening. Members get an alert when it is open.",
     /** Review sheet row labels. (draft copy) */
     reviewCloses: "Closes",
-    reviewWhoLabel: "Who can answer",
     reviewResults: "Results",
     /** Preview: shown in place of an option that's still empty. */
     previewOption: (n: number) => `Option ${n}`,
@@ -385,7 +373,7 @@ export const copy = {
 
   /** P6 — L3 rows for polls whose create transaction is pending or failed (admin only). */
   pollOpening: {
-    sectionTitle: "Opening",
+    sectionTitle: "Not open yet",
     opening: "Opening…",
     openingMeta: "This usually takes less than a minute.",
     didntOpen: "Did not open",
@@ -418,7 +406,7 @@ export const copy = {
 
   join: {
     cta: "Join with passkey",
-    joined: "You are a member now. Your answers in this group are anonymous.",
+    joined: "You are a member now",
     joinedShort: "You are a member now. Your answers here are anonymous.",
     invalidInvite: "This invite link expired, or the maximum number of people joined with it.",
     alreadyMember: "You are a member of this group.",
@@ -427,16 +415,14 @@ export const copy = {
     expires: (when: string) => `The invite works until ${when}`,
     waitingPasskey: "Waiting for your passkey…",
     joining: "Joining…",
-    cancelled: "You cancelled the passkey. Nothing changed. Push the button to try again.",
-    unsupported:
-      "This browser cannot keep your answers private. Open the link in Safari on a Mac or iPhone, or in Chrome on a computer or Android phone.",
     failed: "Lihim cannot add you to the group now. Check your connection and try again.",
     invalidBody: "Ask the group admin for a new link.",
     openGroup: "Open group",
     home: "Your groups",
-    /** X1 for a signed-out visitor (R11): secondary to L8. */
+    /** X1 for a signed-out visitor (R11): secondary to the landing page. */
     whatIsLihim: "What is Lihim?",
-    joinedBody: "The admin sees that you joined. Nobody sees your answers. This includes the admin.",
+    joinedBody:
+      "Your answers in this group are anonymous. The admin sees that you joined. Nobody sees your answers. This includes the admin.",
   },
 
   home: {
@@ -451,7 +437,10 @@ export const copy = {
     title: "Sign in",
     cta: "Sign in with passkey",
     waiting: "Waiting for your passkey…",
-    createAccount: "New to Lihim? Create an account",
+    /** What the passkey does, under the title. */
+    intro: "Use Face ID, your fingerprint or your screen lock. You do not need a password.",
+    newHere: "New to Lihim?",
+    createAccount: "Create an account",
     /** Back from the new-account step to sign-in (draft copy). */
     haveAccount: "Do you have a passkey? Sign in",
     /** h1 of the new-account step. */
@@ -459,13 +448,20 @@ export const copy = {
     nameLabel: "Your name",
     nameHint: "Only the admins of your groups see this name. Lihim never shows it with your answers.",
     nameRequired: "Type your name.", // (draft copy)
-    continue: "Continue",
+    createCta: "Create account",
     creating: "Creating your account…", // (draft copy)
-    cancelled: "You cancelled the sign-in. Try again when you are ready.",
-    noPasskey:
-      "This device has no Lihim passkey. If you made a passkey on a different phone, sync your passkeys from that phone. Or create a new account.",
-    unsupported:
-      "This browser cannot keep your answers private. Use Safari on a Mac or an iPhone, or use Chrome on a computer or an Android phone.",
+    /** Also on L2. */
+    cancelled: "You cancelled the passkey",
+    cancelledBody: "Nothing changed. Try again when you are ready.",
+    createCancelledBody: "Your account is not created. Try again when you are ready.",
+    noPasskey: "This device has no Lihim passkey",
+    noPasskeyBody:
+      "If you made a passkey on a different phone, sync your passkeys from that phone. Or create a new account.",
+    /** Also on L2. The passkey button goes away, and "Copy this link" takes its place. */
+    unsupported: "This browser cannot keep your answers private",
+    unsupportedBody:
+      "Open the link in Safari on a Mac or an iPhone, or in Chrome on a computer or an Android phone.",
+    copyLink: "Copy this link",
     failed: "Lihim cannot sign you in now. Check your connection and try again.", // (draft copy)
     /** One line above the button when arriving with ?next=. */
     nextPoll: "Sign in to open this poll.",
@@ -492,7 +488,6 @@ export const copy = {
     displayTitle: "Display",
     privacyTitle: "Privacy",
     accountTitle: "Account",
-    signedInAs: (name: string) => `Signed in as ${name}`,
     signOut: "Sign out",
     signingOut: "Signing out…",
     signOutBody: "Your passkey stays on your device. You can use it to sign in again at any time.",
@@ -514,7 +509,6 @@ export const copy = {
     sidebarLabel: "Lihim",
     homeLink: "Lihim: your groups",
     yourGroups: "Your groups",
-    newGroup: "New group",
     privacy: "Who can see what",
     settings: "Settings",
     signIn: "Sign in",
@@ -525,6 +519,10 @@ export const copy = {
     noGroups: "You are not in a group.",
     /** Visually hidden label for the footer links landmark. */
     footerLabel: "More",
+    /** The menu button of the top bar on a phone. */
+    menu: "Menu",
+    /** Accessible name of the pinned buttons at the bottom of a phone screen. */
+    actions: "Actions",
     treasury: "Treasury",
     /** Next to each treasury link, because everything else in the app is anonymous. */
     treasuryNote: "Not anonymous",
@@ -557,8 +555,8 @@ export const copy = {
     colIndex: "#",
     colReceipt: "Receipt",
     colAnswer: "Answer",
-    footer: "This page counts the answers from the public record. It does not use the Lihim server.",
-    footnote: "The public record is on Stellar. Anyone can count the answers again.",
+    footer: "This page does not use the Lihim server.",
+    footnote: "The public record is on Stellar.",
     notClosed: "This poll is open. The full record is public after the poll closes.",
     notAvailableTitle: "There is no public record to show yet",
     recountMatches: "The new count is the same as the published count.",
@@ -581,15 +579,17 @@ export const copy = {
     mismatchTitle: "The new count is not the same as the count in Lihim. Tell the group admin.",
     mismatchShown: "Lihim shows", // (draft copy)
     mismatchRecount: "New count", // (draft copy)
-    stillOpen: (when: string) => `This poll is open. The full record shows when the poll closes on ${when}.`,
+    stillOpenTitle: "This poll is open",
+    stillOpen: (when: string) => `The full record shows when the poll closes on ${when}.`,
     notFound: "No poll has this link. Check the link that you received.",
+    goHome: "Go to Lihim",
     unreachable: "Lihim cannot get the public record now. Wait a minute and try again.",
     retry: "Try again",
   },
 
   landing: {
     treasury: {
-      body: "Lihim also has a treasury for shared group funds. Polls are anonymous. The treasury is not: anyone can see its members, its payments and their revealed votes.",
+      body: "Lihim also has a treasury for the shared money of a group. Polls are anonymous. The treasury is not: anyone can see its members, its payments and their revealed votes.",
       link: "Open the treasury on Testnet",
     },
   },
@@ -600,7 +600,6 @@ export const copy = {
    * say "verify page".
    */
   privacy: {
-    appBarTitle: "Privacy",
     title: "Who can see what",
     intro:
       "Polls are anonymous to the group and the public. The treasury is not anonymous. This page tells you what each person can see.",
@@ -628,7 +627,7 @@ export const copy = {
 
     smallGroupTitle: "Small groups",
     smallGroupBody:
-      "In a small group, people can guess who gave which answer. This is also possible when almost all answers are the same. " +
+      "This is also possible when almost all answers are the same. " +
       "For this reason, each group has a minimum size, and admins can hide the results until the poll closes.",
 
     limitsTitle: "What Lihim cannot protect against",
@@ -655,7 +654,7 @@ export const copy = {
 
     treasury: {
       title: "The treasury is not anonymous",
-      body: "The treasury is a separate area for shared group funds. It does not use your passkey, your groups or your answers.",
+      body: "The treasury is a separate area for the shared money of a group. It does not use your passkey, your groups or your answers.",
       items: [
         {
           title: "What anyone can see",
@@ -674,12 +673,14 @@ export const copy = {
           body:
             "Your browser stores the list of your treasuries and the names that you give them. It also stores your sealed votes " +
             "with their secrets, and whether you connected a wallet. " +
+            "While a tab is open, it also keeps a treasury form that you did not send, with its addresses, amount and memo. " +
+            "It also keeps a transaction that has no result yet. " +
             "Lihim does not receive this data. If you clear the browser data, it is lost.",
         },
         {
           title: "What the servers receive",
           body:
-            "When you open a treasury page, the Lihim server receives the contract ID of the treasury. " +
+            "When you open a treasury page, the Lihim server receives the address of the treasury. " +
             "A Stellar network service receives your reads and your transactions. Both can see your IP address. " +
             "Lihim does not store which wallet belongs to which Lihim user.",
         },
@@ -691,7 +692,11 @@ export const copy = {
   errors: {
     generic: "An error occurred. Try again.",
     notFound: "Lihim cannot find this page.",
+    notFoundTitle: "Page not found",
+    notFoundBody: "The link can be incorrect, or the page moved.",
     adminOnly: "Only the group admin can see this.",
+    /** A reload failed and the screen keeps the content that it has. */
+    stale: (time: string) => `Lihim cannot update this page. Last update ${time}.`,
   },
 } as const;
 

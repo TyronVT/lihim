@@ -13,7 +13,7 @@ export type Glyph = ((props: GlyphProps) => JSX.Element) & { displayName?: strin
  * (design/ICONS.md → Drawing rules). `body` is the raw SVG children.
  */
 export function createGlyph(name: string, body: ReactNode): Glyph {
-  function LihimGlyph({ size = 24, strokeWidth = 1.75, className, ...rest }: GlyphProps) {
+  function LihimGlyph({ size = 24, strokeWidth = 1.5, className, ...rest }: GlyphProps) {
     return (
       <svg
         xmlns="http://www.w3.org/2000/svg"

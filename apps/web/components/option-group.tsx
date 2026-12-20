@@ -53,18 +53,21 @@ function activate(e: KeyboardEvent<HTMLElement>, selected: boolean, fn: () => vo
   }
 }
 
-/** Thin silver line along the bottom of the selected option while proving. Hidden for reduced motion. */
+/** Silver line that sweeps along the bottom of the selected option while proving. Pulses for reduced motion. */
 export function ProgressLine({ className }: { className?: string }) {
   return (
-    <span
-      aria-hidden
-      className={cn("pointer-events-none absolute inset-x-0 bottom-0 h-0.5 overflow-hidden motion-reduce:hidden", className)}
-    >
-      <span className="absolute inset-0 origin-left animate-progress-fill bg-accent" />
-      <span className="absolute inset-y-0 left-0 w-2/5 animate-progress-sweep bg-accent" />
+    <span aria-hidden className={cn("pointer-events-none absolute inset-x-0 bottom-0 h-0.5 overflow-hidden", className)}>
+      <span className="absolute inset-y-0 left-0 w-2/5 animate-progress-indeterminate bg-accent motion-reduce:w-full" />
     </span>
   );
 }
+
+// The thick edge of the selected option fades in, and nothing inside moves.
+const optionCls = (selected: boolean) =>
+  cn(
+    "relative border after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-accent after:opacity-0 after:transition-opacity after:duration-fast",
+    selected ? "border-accent bg-surface-raised after:opacity-100" : "border-border-control bg-surface",
+  );
 
 export interface OptionRowProps {
   label: ReactNode;
@@ -86,7 +89,7 @@ export interface OptionRowProps {
 }
 
 /**
- * One answer row: --surface, 1 px control border, radius 12, ≥ 56 px, label left, radio right.
+ * One answer row: --surface, 1 px control border, radius 8, ≥ 56 px, label left, radio right.
  * Selected: --surface-raised + 2 px accent border. Use inside <OptionGroup>; exported for
  * custom layouts (it must still live in an element with role="radiogroup").
  */
@@ -113,24 +116,16 @@ export function OptionRow({
       data-value={value}
       onKeyDown={interactive ? (e) => activate(e, selected, onSelect) : undefined}
       className={cn(
-        "relative flex min-h-14 w-full items-center gap-3 overflow-hidden rounded-md border px-4 py-3 text-left",
-        "transition-[background-color,border-color,box-shadow,opacity] duration-base ease-standard",
-        selected
-          ? "border-accent bg-surface-raised shadow-[inset_0_0_0_1px_var(--accent)]"
-          : "border-border-control bg-surface",
+        "flex min-h-14 w-full items-center gap-3 overflow-hidden rounded-md px-4 py-3 text-left pressable",
+        optionCls(selected),
         interactive && !selected && "hover:bg-surface-raised",
         faded && "opacity-40",
       )}
     >
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className={cn("text-body text-text-1", selected && "font-medium")}>{label}</span>
+        <span className="text-body wrap-anywhere text-text-1">{label}</span>
         {description && <span className="text-caption text-text-2">{description}</span>}
       </span>
-      {proving && (
-        <span aria-hidden className="hidden text-caption text-text-2 motion-reduce:inline">
-          {copy.vote.provingReduced}
-        </span>
-      )}
       {done && selected ? (
         <Icon icon="check" className="text-success" />
       ) : (
@@ -141,7 +136,7 @@ export function OptionRow({
             selected ? "border-accent" : "border-border-control",
           )}
         >
-          {selected && <span className="size-2.5 rounded-full bg-accent" />}
+          <span className={cn("size-2.5 rounded-full bg-accent transition-[scale,opacity] duration-appear ease-appear", !selected && "scale-0 opacity-0")} />
         </span>
       )}
       {proving && <ProgressLine />}
@@ -229,8 +224,8 @@ export interface RatingRowProps {
 }
 
 /**
- * 1–5 rating: five equal 56 px squares, numeric labels read as "3 out of 5". No stars.
- * Proving: like OptionGroup (lock, fade others, progress line; static "Proving…" under reduced motion).
+ * 1–5 rating: five equal boxes, 56 px tall, numeric labels read as "3 out of 5". No stars.
+ * Proving: like OptionGroup (lock, fade others, progress line, which pulses under reduced motion).
  */
 export function RatingRow({
   value,
@@ -259,7 +254,7 @@ export function RatingRow({
         aria-describedby={captionId}
         aria-disabled={locked || undefined}
         onKeyDown={onKeyDown}
-        className="flex justify-between gap-2"
+        className="grid grid-cols-5 justify-items-stretch gap-2"
       >
         {[1, 2, 3, 4, 5].map((n) => {
           const selected = n === value;
@@ -276,11 +271,8 @@ export function RatingRow({
               onClick={interactive ? () => onSelect(n) : undefined}
               onKeyDown={interactive ? (e) => activate(e, selected, () => onSelect(n)) : undefined}
               className={cn(
-                "relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md border text-label tabular",
-                "transition-[background-color,border-color,box-shadow,opacity] duration-base ease-standard",
-                selected
-                  ? "border-accent bg-surface-raised text-text-1 shadow-[inset_0_0_0_1px_var(--accent)]"
-                  : "border-border-control bg-surface text-text-1",
+                "flex h-14 min-w-0 items-center justify-center overflow-hidden rounded-md text-body font-medium text-text-1 tabular pressable",
+                optionCls(selected),
                 interactive && !selected && "hover:bg-surface-raised",
                 locked && !selected && "opacity-40",
               )}
@@ -301,12 +293,6 @@ export function RatingRow({
           {maxLabel}
         </span>
       </div>
-      {/* Reduced motion: the progress line is hidden, so say it in words (squares are too small for it). */}
-      {phase === "proving" && (
-        <span aria-hidden className="hidden text-caption text-text-2 motion-reduce:block">
-          {copy.vote.provingReduced}
-        </span>
-      )}
     </div>
   );
 }

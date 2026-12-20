@@ -1,5 +1,5 @@
 import { formatAmount, type TreasuryEvent, type TreasuryStatus } from "@lihim/treasury";
-import { truncateMiddle } from "@/lib/format";
+import { groupDigits, truncateMiddle } from "@/lib/format";
 import { openTreasury } from "./client";
 import { treasuryCopy } from "./copy";
 
@@ -60,7 +60,7 @@ const short = (address: string) => truncateMiddle(address, 4, 4);
 
 /** One event as a sentence. An event that a later contract version adds must not break the page. */
 export function describeEvent(event: TreasuryEvent, tokenCode: string): string {
-  const amount = (value: bigint) => `${formatAmount(value)} ${tokenCode}`;
+  const amount = (value: bigint) => `${groupDigits(formatAmount(value))} ${tokenCode}`;
   switch (event.type) {
     case "deposit":
       return say.deposit(short(event.from), amount(event.amount));

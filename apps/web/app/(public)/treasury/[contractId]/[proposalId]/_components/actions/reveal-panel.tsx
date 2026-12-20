@@ -2,16 +2,16 @@
 
 import { useRef, useState, type ChangeEvent } from "react";
 import { revealVote, type SealedVote, type VoteKey } from "@lihim/treasury";
-import { Button, Card, Notice, Skeleton } from "@/components";
+import { Button, Icon, Skeleton } from "@/components";
 import { useQuery } from "@/lib/data/hooks";
 import { openTreasury } from "@/lib/treasury/client";
 import { treasuryCopy } from "@/lib/treasury/copy";
-import { formatDuration } from "@/lib/treasury/time";
 import { useTreasury } from "@/lib/treasury/treasury-context";
 import { useTx } from "@/lib/treasury/use-tx";
 import { BackupError, readBackup } from "@/lib/treasury/vote-backup";
 import { commitmentOf, findSavedVote, voteStore } from "@/lib/treasury/vote-store";
 import { useWallet } from "@/lib/treasury/wallet";
+import { Point } from "../../../../_components/point";
 import { TxNotice } from "../../../../_components/tx-notice";
 import { Fact, Facts } from "../facts";
 import { formatDateTime } from "../proposal-steps";
@@ -24,7 +24,11 @@ const { proposal: page, tx: txCopy } = treasuryCopy;
 export function RevealPanel({ proposal, votes, now, onDone }: ActionPanelProps) {
   const { contractId } = useTreasury();
   const { address, signer } = useWallet();
-  const { state, run } = useTx();
+  const again = () => {
+    onDone();
+    setTimeout(onDone, 5_000); // the first read can reach an RPC node that is a ledger behind
+  };
+  const { state, run } = useTx(`reveal:${contractId}:${proposal.id}:${address}`, again);
   const panel = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState<SealedVote | null>(null);
 
@@ -43,8 +47,7 @@ export function RevealPanel({ proposal, votes, now, onDone }: ActionPanelProps) 
       ),
     );
     panel.current?.focus({ preventScroll: true }); // the button that had it was disabled, and can be gone
-    onDone();
-    setTimeout(onDone, 5_000); // the first read can reach an RPC node that is a ledger behind
+    again();
   };
 
   const onLoad = (vote: SealedVote) => {
@@ -56,44 +59,53 @@ export function RevealPanel({ proposal, votes, now, onDone }: ActionPanelProps) 
   const offered = commitment !== null && !done && now < proposal.reveal_ends;
 
   return (
-    <div ref={panel} tabIndex={-1} className="flex flex-col gap-3 outline-none">
+    <div ref={panel} tabIndex={-1} className="flex flex-col gap-4 outline-none">
       {offered && (
-        <Card className="flex flex-col gap-4">
-          <h3 className="text-heading text-text-1">{page.actionLabels.reveal}</h3>
+        <>
           <p className="text-body text-text-1">
             {proposal.phase === "Revealing"
-              ? t.until(formatDateTime(proposal.reveal_ends), formatDuration(proposal.reveal_ends - now, 2))
+              ? t.until(formatDateTime(proposal.reveal_ends))
               : t.decided(formatDateTime(proposal.reveal_ends))}
           </p>
           {vote ? (
             <>
               <div role="status" className="flex flex-col gap-1">
-                {loaded && <p className="text-label text-text-2">{t.loaded}</p>}
+                {loaded && <p className="text-label font-normal text-text-2">{t.loaded}</p>}
                 <Facts>
                   <Fact label={t.saved}>
-                    <strong>{vote.approve ? page.memberVote.approve : page.memberVote.reject}</strong>
+                    <strong className="inline-flex items-center gap-1.5 font-semibold">
+                      <Icon icon={vote.approve ? "approve" : "reject"} size={16} className="text-text-2" />
+                      {vote.approve ? page.memberVote.approve : page.memberVote.reject}
+                    </strong>
                   </Fact>
                 </Facts>
-                <p className="text-label text-text-2">{t.savedNote}</p>
+                <p className="text-label font-normal text-text-2">{t.savedNote}</p>
               </div>
-              <p className="text-body text-text-2">{t.before}</p>
-              <Button onClick={() => void reveal(vote)} disabled={!signer} loading={state.status === "pending"} loadingLabel={txCopy.pendingLabel}>
+              <Button
+                // When the result is decided, another action can be the main one.
+                variant={proposal.phase === "Revealing" ? "primary" : "secondary"}
+                icon="reveal"
+                onClick={() => void reveal(vote)}
+                disabled={!signer || state.status === "checking"}
+                loading={state.status === "pending"}
+                loadingLabel={txCopy.pendingLabel}
+              >
                 {t.submit}
               </Button>
+              <p className="text-label font-normal text-text-2">{t.before}</p>
             </>
           ) : saved.status === "loading" ? (
             <Skeleton className="h-12" />
           ) : (
             <>
-              <Notice tone="warning" title={saved.status === "error" ? t.readFailedTitle : t.lostTitle}>
+              <Point tone="warning" title={saved.status === "error" ? t.readFailedTitle : t.lostTitle}>
                 {t.lost}
-              </Notice>
+              </Point>
               <LoadBackup expected={{ ...key, commitment }} onLoad={onLoad} />
             </>
           )}
-        </Card>
+        </>
       )}
-      {/* An uncertain reveal can arrive later. Then the page says that the vote is revealed. */}
       {(done || votes.vote?.tag !== "Revealed") && (
         <TxNotice
           state={state}
@@ -123,9 +135,9 @@ function LoadBackup({ expected, onLoad }: { expected: VoteKey & { commitment: st
 
   return (
     <>
-      {refused && <Notice tone="danger" title={t.refused[refused]} />}
+      {refused && <Point role="alert" tone="danger" title={t.refused[refused]} />}
       <input ref={input} type="file" accept=".json,application/json" hidden onChange={(event) => void load(event)} />
-      <Button variant="secondary" onClick={() => input.current?.click()}>
+      <Button variant="secondary" icon="upload" onClick={() => input.current?.click()}>
         {t.load}
       </Button>
     </>

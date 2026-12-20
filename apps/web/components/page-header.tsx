@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { BackButton } from "./back-button";
 import { Illustration, type IllustrationName } from "./illustration";
 
 export interface PageHeaderProps {
@@ -9,6 +10,8 @@ export interface PageHeaderProps {
   /** Alt for the illustration; decorative by default. */
   illustrationAlt?: string;
   title: ReactNode;
+  /** Back on the row of the title, for screens without an AppBar (the treasury). */
+  back?: { href: string; label: string };
   description?: ReactNode;
   /** h1 when the AppBar has no title (e.g. home); h2 otherwise. */
   level?: 1 | 2;
@@ -24,6 +27,7 @@ export function PageHeader({
   illustrationSize = 64,
   illustrationAlt,
   title,
+  back,
   description,
   level = 2,
   display,
@@ -34,10 +38,13 @@ export function PageHeader({
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       {illustration && <Illustration name={illustration} size={illustrationSize} alt={illustrationAlt} />}
-      <H id={id} className={cn(display ? "text-display" : "text-title", "break-words text-text-1")}>
-        {title}
-      </H>
-      {description && <p className="text-body text-text-2">{description}</p>}
+      <div className="flex items-start gap-1">
+        {back && <BackButton {...back} className="-my-[5px]" />}
+        <H id={id} className={cn(display ? "text-display" : "text-title", "min-w-0 wrap-anywhere text-text-1")}>
+          {title}
+        </H>
+      </div>
+      {description && <div className="text-body text-text-2">{description}</div>}
     </div>
   );
 }

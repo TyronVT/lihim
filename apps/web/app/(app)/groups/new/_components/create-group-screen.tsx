@@ -1,16 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   AppBar,
   Button,
   Card,
+  CopyButton,
   HIDE_IN_SHELL_LG,
   Icon,
   Notice,
-  PageHeader,
-  PinnedFooter,
   Screen,
   Section,
   SegmentedControl,
@@ -18,24 +17,28 @@ import {
   Stepper,
   TextArea,
   TextField,
-  notify,
   useShell,
 } from "@/components";
+import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { APP_HOME } from "@/lib/routes";
 import { repo, type Group, type Invite } from "@/lib/data";
 import { useMutation } from "@/lib/data/hooks";
 import { formatWhen } from "@/lib/format";
-import { cn } from "@/lib/cn";
 import { DEFAULT_MIN_MEMBERS, MIN_MIN_MEMBERS } from "@/lib/poll";
+import { dropDraft, keepDraft, readDraft } from "../../../_shell/drafts";
+import { ActionNote, PageActions } from "../../../_shell/page-actions";
+import { LinkField } from "../../../g/[groupId]/_components/invite-sheet";
 
 const FORM_ID = "create-group-form";
 const NAME_ID = "group-name";
-const FAILED_ID = "create-group-failed";
+const DRAFT = "group";
 const NAME_MAX = 60;
 const DESCRIPTION_MAX = 200;
 /** Upper bound for the stepper; a bigger floor would just block polls in most orgs. */
 const MAX_MIN_MEMBERS = 100;
+
+const BACK = { href: APP_HOME, label: copy.home.title };
 
 type Expiry = "24" | "168" | "720";
 const EXPIRY_OPTIONS: { value: Expiry; label: string }[] = [
@@ -52,6 +55,15 @@ const MAX_USES_OPTIONS: { value: MaxUses; label: string }[] = [
   { value: "none", label: copy.createGroup.maxUsesNone },
 ];
 
+interface GroupDraft {
+  name: string;
+  description: string;
+  minMembers: number;
+  expiry: Expiry;
+  maxUses: MaxUses;
+}
+const EMPTY: GroupDraft = { name: "", description: "", minMembers: DEFAULT_MIN_MEMBERS, expiry: "168", maxUses: "50" };
+
 interface Created {
   group: Group;
   invite: Invite | null;
@@ -63,42 +75,14 @@ export function CreateGroupScreen() {
   return created ? <Ready created={created} /> : <CreateForm onCreated={setCreated} />;
 }
 
-/**
- * ≥ 1280 rail (spec L1 "Expanded"): a static "How groups work" card. Below that it is hidden
- * (Screen railFrom="xl"); the hint under each field already says the same thing.
- */
-function HowGroupsWork() {
-  const items = [
-    { icon: "anonymous", title: copy.createGroup.howWhoTitle, body: copy.createGroup.howWhoBody },
-    { icon: "members", title: copy.createGroup.howMinTitle, body: copy.createGroup.howMinBody },
-    { icon: "invite", title: copy.createGroup.howInviteTitle, body: copy.createGroup.howInviteBody },
-  ] as const;
-  return (
-    <Card className="flex flex-col gap-4">
-      <h2 className="text-heading text-text-1">{copy.createGroup.howTitle}</h2>
-      <ul className="flex flex-col gap-4">
-        {items.map((item) => (
-          <li key={item.title} className="flex items-start gap-3">
-            <Icon icon={item.icon} className="mt-0.5 shrink-0 text-text-2" />
-            <div className="flex flex-col gap-1">
-              <h3 className="text-label font-medium text-text-1">{item.title}</h3>
-              <p className="text-label text-text-2">{item.body}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  );
-}
-
+/** Two columns from lg, the group and its invite link, so the whole form fits on one screen. */
 function CreateForm({ onCreated }: { onCreated: (c: Created) => void }) {
   const { refreshGroups } = useShell();
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [minMembers, setMinMembers] = useState(DEFAULT_MIN_MEMBERS);
-  const [expiry, setExpiry] = useState<Expiry>("168");
-  const [maxUses, setMaxUses] = useState<MaxUses>("50");
+  const [draft, setDraft] = useState<GroupDraft>(() => readDraft<GroupDraft>(DRAFT) ?? EMPTY);
+  const { name, description, minMembers, expiry, maxUses } = draft;
+  const set = (part: Partial<GroupDraft>) => setDraft((d) => ({ ...d, ...part }));
   const [showErrors, setShowErrors] = useState(false);
+  useEffect(() => keepDraft(DRAFT, draft), [draft]);
 
   const create = useMutation(async () => {
     // With NEXT_PUBLIC_DATA=supabase this picks groups.id in the browser, signs `create_group`
@@ -119,148 +103,128 @@ function CreateForm({ onCreated }: { onCreated: (c: Created) => void }) {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (create.pending) return; // Enter in a field, while the group is on its way.
     if (nameError) {
       setShowErrors(true);
-      document.getElementById(NAME_ID)?.focus();
+      const field = document.getElementById(NAME_ID);
+      field?.focus();
+      field?.scrollIntoView({ block: "center" });
       return;
     }
     try {
       const result = await create.run();
+      dropDraft(DRAFT);
       // The sidebar lists the new group straight away (≥ lg).
       refreshGroups();
       onCreated(result);
     } catch {
-      // create.error drives the Notice below. At ≥ lg the button is up in the page header,
-      // so bring the error into view.
-      requestAnimationFrame(() => document.getElementById(FAILED_ID)?.scrollIntoView({ block: "nearest" }));
+      // create.error drives the line above the button, which is the way to try again.
     }
   };
 
-  const primary = (
-    <Button icon="createGroup" type="submit" form={FORM_ID} loading={create.pending} loadingLabel={copy.createGroup.creating}>
-      {copy.group.create}
-    </Button>
-  );
-
   return (
     <>
-      <AppBar title={copy.createGroup.title} backHref={APP_HOME} settings />
-      <Screen
-        withFooter
-        width="form"
-        header={<ShellHeader title={copy.createGroup.title} context={copy.createGroup.intro} actions={primary} />}
-        rail={<HowGroupsWork />}
-        railFrom="xl"
-      >
-        {/* At ≥ lg the page header carries the title and intro; no hero above the form there. */}
-        <PageHeader
-          illustration="group"
-          illustrationSize={64}
-          title={copy.createGroup.heading}
-          description={copy.createGroup.intro}
-          className={HIDE_IN_SHELL_LG}
-        />
+      <AppBar title={copy.createGroup.title} backHref={BACK.href} backLabel={BACK.label} settings />
+      <Screen withFooter header={<ShellHeader back={BACK} title={copy.createGroup.title} context={copy.createGroup.intro} />}>
+        <p className={cn("text-body text-text-2", HIDE_IN_SHELL_LG)}>{copy.createGroup.intro}</p>
 
-        <form id={FORM_ID} noValidate onSubmit={onSubmit} className="flex flex-col gap-section">
-          <fieldset disabled={create.pending} className="flex min-w-0 flex-col gap-6">
+        <form id={FORM_ID} noValidate onSubmit={onSubmit}>
+          <fieldset disabled={create.pending} className="grid min-w-0 gap-x-10 gap-y-section lg:grid-cols-2">
             <legend className="sr-only">{copy.createGroup.title}</legend>
-            <TextField
-              id={NAME_ID}
-              label={copy.createGroup.name}
-              placeholder={copy.createGroup.namePlaceholder}
-              autoComplete="off"
-              maxLength={NAME_MAX}
-              counter={`${name.length}/${NAME_MAX}`}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              error={showErrors ? nameError : undefined}
-              required
-            />
-            <TextArea
-              label={copy.createGroup.description}
-              placeholder={copy.createGroup.descriptionPlaceholder}
-              hint={copy.createGroup.descriptionHint}
-              maxLength={DESCRIPTION_MAX}
-              counter={`${description.length}/${DESCRIPTION_MAX}`}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-            <Stepper
-              label={copy.createGroup.minSize}
-              unit={copy.createGroup.minSizeUnit}
-              value={minMembers}
-              onChange={setMinMembers}
-              min={MIN_MIN_MEMBERS}
-              max={MAX_MIN_MEMBERS}
-              hint={copy.smallGroup.minSizeHelp}
-              disabled={create.pending}
-            />
-          </fieldset>
+            <div className="flex min-w-0 flex-col gap-6">
+              <TextField
+                id={NAME_ID}
+                label={copy.createGroup.name}
+                placeholder={copy.createGroup.namePlaceholder}
+                autoComplete="off"
+                maxLength={NAME_MAX}
+                counter={`${name.length}/${NAME_MAX}`}
+                value={name}
+                onChange={(e) => set({ name: e.target.value })}
+                error={showErrors ? nameError : undefined}
+                required
+              />
+              <TextArea
+                label={copy.createGroup.description}
+                placeholder={copy.createGroup.descriptionPlaceholder}
+                hint={copy.createGroup.descriptionHint}
+                maxLength={DESCRIPTION_MAX}
+                counter={`${description.length}/${DESCRIPTION_MAX}`}
+                value={description}
+                onChange={(e) => set({ description: e.target.value })}
+              />
+              <Stepper
+                label={copy.createGroup.minSize}
+                unit={copy.createGroup.minSizeUnit}
+                value={minMembers}
+                onChange={(n) => set({ minMembers: n })}
+                min={MIN_MIN_MEMBERS}
+                max={MAX_MIN_MEMBERS}
+                hint={copy.smallGroup.minSizeHelp}
+                disabled={create.pending}
+              />
+            </div>
 
-          <Section title={copy.createGroup.inviteSettings}>
-            <fieldset disabled={create.pending} className="flex min-w-0 flex-col gap-6">
-              <legend className="sr-only">{copy.createGroup.inviteSettings}</legend>
+            <Section title={copy.createGroup.inviteSettings} className="min-w-0 gap-4 lg:gap-6">
               <div className="flex flex-col gap-2">
                 <span aria-hidden className="text-label text-text-2">
                   {copy.createGroup.expiry}
                 </span>
-                <SegmentedControl label={copy.createGroup.expiry} value={expiry} onValueChange={setExpiry} options={EXPIRY_OPTIONS} />
+                <SegmentedControl
+                  label={copy.createGroup.expiry}
+                  value={expiry}
+                  onValueChange={(v) => set({ expiry: v })}
+                  options={EXPIRY_OPTIONS}
+                  disabled={create.pending}
+                />
               </div>
               <div className="flex flex-col gap-2">
                 <span aria-hidden className="text-label text-text-2">
                   {copy.createGroup.maxUses}
                 </span>
-                <SegmentedControl label={copy.createGroup.maxUses} value={maxUses} onValueChange={setMaxUses} options={MAX_USES_OPTIONS} />
+                <SegmentedControl
+                  label={copy.createGroup.maxUses}
+                  value={maxUses}
+                  onValueChange={(v) => set({ maxUses: v })}
+                  options={MAX_USES_OPTIONS}
+                  disabled={create.pending}
+                />
                 <p className="text-caption text-text-3">{copy.createGroup.maxUsesHint}</p>
               </div>
-            </fieldset>
-          </Section>
-
-          {/* S5: inline, right above the (pinned) button, with its own way to try again. */}
-          {create.error !== undefined && (
-            <div id={FAILED_ID}>
-              <Notice
-                tone="danger"
-                title={copy.createGroup.failed}
-                action={
-                  <Button icon="retry" type="submit" variant="secondary">
-                    {copy.common.retry}
-                  </Button>
-                }
-              />
-            </div>
-          )}
+            </Section>
+          </fieldset>
         </form>
+
+        <PageActions>
+          {create.error !== undefined && (
+            <ActionNote alert icon={<Icon icon="alert" className="text-danger" />}>
+              {copy.createGroup.failed}
+            </ActionNote>
+          )}
+          <Button icon="createGroup" type="submit" form={FORM_ID} loading={create.pending} loadingLabel={copy.createGroup.creating}>
+            {copy.group.create}
+          </Button>
+        </PageActions>
       </Screen>
-      <PinnedFooter>{primary}</PinnedFooter>
     </>
   );
 }
 
 function Ready({ created }: { created: Created }) {
   const { group, invite } = created;
-  // The title lives in the in-content header below lg and in the page header at ≥ lg.
-  const heading = useRef<HTMLSpanElement>(null);
-  const shellHeading = useRef<HTMLSpanElement>(null);
   const [canShare] = useState(() => typeof navigator !== "undefined" && typeof navigator.share === "function");
   // Ready only ever renders after a client-side submit, so window is always defined here.
   const url = invite ? new URL(invite.url, window.location.origin).toString() : "";
 
-  // Move focus to the new heading so screen readers land on the result, not a stale field.
-  // Only one of the two is displayed (the other is display: none, so it has no offsetParent).
+  // Move focus to the new heading so screen readers land on the result, not a stale field. The app
+  // bar and the page header each have an h1, and only one of them is displayed.
   useEffect(() => {
-    const visible = [shellHeading.current, heading.current].find((el) => el?.offsetParent);
-    visible?.focus();
+    window.scrollTo(0, 0);
+    const h1 = Array.from(document.querySelectorAll("h1")).find((el) => el.checkVisibility());
+    if (!h1) return;
+    h1.tabIndex = -1;
+    h1.focus();
   }, []);
-
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      notify.success(copy.group.inviteCopied);
-    } catch {
-      notify.error(copy.common.copyFailed);
-    }
-  };
 
   const share = async () => {
     try {
@@ -270,82 +234,52 @@ function Ready({ created }: { created: Created }) {
     }
   };
 
-  const groupHref = `/g/${encodeURIComponent(group.id)}`;
-  const primary = (
-    <Button icon="arrowRight" asChild>
-      <Link href={groupHref}>{copy.createGroup.goToGroup}</Link>
-    </Button>
-  );
+  const title = copy.createGroup.readyTitle(group.name);
 
   return (
     <>
-      <AppBar title={copy.createGroup.title} backHref={APP_HOME} settings />
+      <AppBar title={title} backHref={BACK.href} backLabel={BACK.label} settings />
       <Screen
         withFooter
         width="form"
-        header={
-          <ShellHeader
-            title={
-              <span ref={shellHeading} tabIndex={-1}>
-                {copy.createGroup.readyTitle(group.name)}
-              </span>
-            }
-            context={copy.createGroup.readyBody}
-            actions={primary}
-          />
-        }
+        header={<ShellHeader back={BACK} title={title} context={invite ? copy.createGroup.readyBody : undefined} />}
       >
-        <div role="status" className={cn("flex animate-rise-in flex-col gap-3", HIDE_IN_SHELL_LG)}>
-          <PageHeader
-            illustration="group"
-            illustrationSize={64}
-            title={
-              <span ref={heading} tabIndex={-1}>
-                {copy.createGroup.readyTitle(group.name)}
-              </span>
-            }
-            description={copy.createGroup.readyBody}
-          />
-        </div>
-
         {invite ? (
-          <Card className="flex flex-col gap-4">
-            <label className="flex flex-col gap-2">
-              <span className="text-label text-text-2">{copy.createGroup.linkLabel}</span>
-              <input
-                readOnly
-                value={url}
-                onFocus={(e) => e.currentTarget.select()}
-                className="h-12 w-full rounded-sm border border-border-control bg-surface-raised px-3 font-mono text-mono text-text-1"
-              />
-            </label>
-            {invite.expiresAt && (
-              <p className="flex items-start gap-2 text-caption text-text-3">
-                <Icon icon="invite" size={16} className="mt-px shrink-0" />
-                <span>{copy.createGroup.linkExpires(formatWhen(invite.expiresAt))}</span>
-              </p>
-            )}
-            <div className="flex gap-2">
-              <Button variant="secondary" icon="copy" onClick={copyLink} disabled={!url}>
-                {copy.createGroup.copyLink}
-              </Button>
-              {canShare && (
-                <Button variant="secondary" icon="share" onClick={share} disabled={!url}>
-                  {copy.createGroup.share}
-                </Button>
+          <>
+            <p className={cn("text-body text-text-2", HIDE_IN_SHELL_LG)}>{copy.createGroup.readyBody}</p>
+            <Card className="flex flex-col gap-4">
+              <LinkField url={url} />
+              {invite.expiresAt && (
+                <p className="flex items-start gap-2 text-caption text-text-2">
+                  <Icon icon="closing" size={16} className="mt-px shrink-0" />
+                  <span>{copy.createGroup.linkExpires(formatWhen(invite.expiresAt))}</span>
+                </p>
               )}
-            </div>
-          </Card>
+              <div className="flex gap-2">
+                <CopyButton value={url}>{copy.createGroup.copyLink}</CopyButton>
+                {canShare && (
+                  <Button variant="secondary" icon="share" onClick={share}>
+                    {copy.createGroup.share}
+                  </Button>
+                )}
+              </div>
+            </Card>
+          </>
         ) : (
           <Notice tone="warning" title={copy.createGroup.inviteFailed} />
         )}
 
         <p className="flex items-start gap-2 text-label text-text-2">
-          <Icon icon="members" className="mt-0.5 shrink-0" />
+          <Icon icon="members" className="shrink-0" />
           <span className="tabular">{copy.createGroup.readyMin(group.minMembers)}</span>
         </p>
+
+        <PageActions>
+          <Button icon="arrowRight" asChild>
+            <Link href={`/g/${encodeURIComponent(group.id)}`}>{copy.createGroup.goToGroup}</Link>
+          </Button>
+        </PageActions>
       </Screen>
-      <PinnedFooter>{primary}</PinnedFooter>
     </>
   );
 }
