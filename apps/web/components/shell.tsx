@@ -12,11 +12,12 @@ import { signInHref, useSession } from "@/lib/session";
 import { CountBadge } from "./badges";
 import { Button } from "./button";
 import { Icon } from "./icons";
+import { InfoLink } from "./info-link";
 import { Link } from "./link";
 import { OverflowMenu, type OverflowMenuItem } from "./overflow-menu";
 import { Skeleton } from "./skeleton";
 import { Lockup } from "./wordmark";
-import { APP_HOME, LANDING } from "@/lib/routes";
+import { APP_HOME, INFO, LANDING } from "@/lib/routes";
 import { treasuryRoutes } from "@/lib/treasury/routes";
 
 // ---------------------------------------------------------------------------
@@ -120,7 +121,7 @@ const sidebarItem =
 
 /**
  * Lockup, "Your groups" (open-poll badges, current group marked with a 2 px --accent bar and
- * aria-current), "Create group", then "Treasury", "Who can see what", "Settings" and the signed-in name.
+ * aria-current), "Create group", then "Treasury", "Settings" and the signed-in name. The "i" is beside the lockup.
  * Replaces Home's list and L3's switcher at ≥ lg. Only fetches at ≥ lg.
  */
 export function Sidebar() {
@@ -131,10 +132,11 @@ export function Sidebar() {
 
   return (
     <nav aria-label={copy.shell.sidebarLabel} className="flex h-dvh flex-col border-r border-border bg-bg">
-      <div className="px-4 pt-5 pb-4">
+      <div className="flex items-center justify-between px-4 pt-5 pb-4">
         <Link href={APP_HOME} aria-label={copy.shell.homeLink} className="inline-flex min-h-11 items-center rounded-md pressable-row">
           <Lockup markSize={32} />
         </Link>
+        <InfoLink />
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 pb-4">
@@ -155,10 +157,6 @@ export function Sidebar() {
           <Icon icon="treasury" className="shrink-0" />
           {copy.shell.treasury}
           <span className="ml-auto text-right text-caption text-text-3">{copy.shell.treasuryNote}</span>
-        </Link>
-        <Link href="/privacy" className={sidebarItem} aria-current={pathname === "/privacy" ? "page" : undefined}>
-          <Icon icon="anonymous" className="shrink-0" />
-          {copy.shell.privacy}
         </Link>
         <Link href="/settings" className={sidebarItem} aria-current={pathname === "/settings" ? "page" : undefined}>
           <Icon icon="settings" className="shrink-0" />
@@ -237,8 +235,7 @@ function SidebarGroupLink({ group, current, exact }: { group: GroupSummary; curr
 // ---------------------------------------------------------------------------
 
 /**
- * Top bar: Lockup, "Treasury", "Who can see what", and "Sign in" (signed out) or "Your groups"
- * (signed in). The treasury has no "Sign in": it needs no account, and a sign-in that returns to a
+ * Top bar: Lockup, "Treasury", "Sign in" (signed out) or "Your groups" (signed in), and the "i". The treasury has no "Sign in": it needs no account, and a sign-in that returns to a
  * treasury would show the server both at the same time.
  * Below md the links are in a menu. FocusedShell shows it at ≥ lg; a compact screen that wants it (L9, R8) renders
  * `<FocusedTopBar className="lg:hidden" />` itself instead of an AppBar.
@@ -255,7 +252,7 @@ export function FocusedTopBar({ className }: { className?: string }) {
     ...(signedIn ? [{ label: copy.shell.groupsHome, icon: "groups" as const, href: APP_HOME }] : []),
     ...(signIn ? [{ label: copy.shell.signIn, icon: "passkey" as const, href: signInHref(pathname) }] : []),
     { label: copy.shell.treasury, icon: "treasury", href: treasuryRoutes.start },
-    { label: copy.shell.privacy, icon: "anonymous", href: "/privacy" },
+    { label: copy.shell.info, icon: "info", href: INFO },
   ];
   return (
     <header className={cn("sticky top-0 z-30 border-b border-border bg-bg pt-[env(safe-area-inset-top)]", className)}>
@@ -278,10 +275,6 @@ export function FocusedTopBar({ className }: { className?: string }) {
             {copy.shell.treasury}
             <span className="text-caption whitespace-nowrap text-text-3">{copy.shell.treasuryNote}</span>
           </Link>
-          <Link href="/privacy" aria-current={pathname === "/privacy" ? "page" : undefined} className={cn(link, "max-md:hidden")}>
-            <Icon icon="anonymous" />
-            {copy.shell.privacy}
-          </Link>
           {signedIn && (
             // Not on a page that has this button itself (page not found, an old invite).
             <Button asChild variant="secondary" block={false} className="max-md:hidden in-[[data-shell]:has([data-home-action])]:hidden" icon="groups">
@@ -293,6 +286,7 @@ export function FocusedTopBar({ className }: { className?: string }) {
               <Link href={signInHref(pathname)}>{copy.shell.signIn}</Link>
             </Button>
           )}
+          <InfoLink className="-mr-3 max-md:hidden" />
         </nav>
       </div>
     </header>
@@ -302,7 +296,7 @@ export function FocusedTopBar({ className }: { className?: string }) {
 /**
  * No sidebar, so nothing suggests the visitor is inside someone's account. Content is the
  * page's own Screen (use `width="form"` for 560; L9 `wide` for 960). Mounted by
- * app/(public)/layout.tsx, and by the auth gate for /privacy when signed out.
+ * app/(public)/layout.tsx, and by the auth gate for /info when signed out.
  */
 export function FocusedShell({ children }: { children: ReactNode }) {
   // The treasury has a bar of its own, in app/(public)/treasury/layout.tsx.

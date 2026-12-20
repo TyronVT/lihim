@@ -17,7 +17,7 @@ export default function HomePage() {
           <h1 className="text-title text-text-1">{copy.home.title}</h1>
           <GroupList />
         </div>
-        <FooterLinks settings />
+        <FooterLinks />
       </div>
       <DesktopHome />
     </Screen>

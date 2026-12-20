@@ -6,7 +6,6 @@ import {
   Button,
   ConfirmSheet,
   EmptyState,
-  FooterLinks,
   HIDE_IN_SHELL_LG,
   Icon,
   ListRow,
@@ -143,7 +142,6 @@ function HubScreen({ group }: { group: Group }) {
         rail={
           <>
             <GroupPanel group={group} tooSmall={tooSmall} />
-            <FooterLinks />
           </>
         }
         railLabel={copy.hub.overviewLabel}

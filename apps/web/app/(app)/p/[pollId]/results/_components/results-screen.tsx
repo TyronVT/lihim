@@ -6,7 +6,6 @@ import {
   AppBar,
   Button,
   Card,
-  FooterLinks,
   HIDE_IN_SHELL_LG,
   Icon,
   ResultBar,
@@ -98,7 +97,6 @@ export function ResultsScreen({ pollId }: { pollId: string }) {
               <p className="text-label text-text-2">{copy.results.verifyAfterClose}</p>
             )}
 
-            <FooterLinks />
           </>
         }
       >

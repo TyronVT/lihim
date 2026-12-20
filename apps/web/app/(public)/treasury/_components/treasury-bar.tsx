@@ -2,10 +2,10 @@
 
 import { usePathname } from "next/navigation";
 import { useCallback } from "react";
-import { Icon, Mark, OverflowMenu } from "@/components";
+import { Icon, InfoLink, Mark, OverflowMenu } from "@/components";
 import { Link } from "@/components/link";
 import { copy } from "@/lib/copy";
-import { APP_HOME, LANDING } from "@/lib/routes";
+import { APP_HOME, INFO, LANDING } from "@/lib/routes";
 import { useSession } from "@/lib/session";
 import { treasuryCopy } from "@/lib/treasury/copy";
 import { treasuryRoutes } from "@/lib/treasury/routes";
@@ -19,13 +19,9 @@ import { WalletButton } from "./wallet-button";
 export function TreasuryBar() {
   const pathname = usePathname();
   const signedIn = useSession().status === "signed-in";
-  const links = [
-    { label: treasuryCopy.area.limitsLink, icon: "info" as const, href: treasuryRoutes.limits },
-    { label: copy.shell.privacy, icon: "anonymous" as const, href: "/privacy" },
-    signedIn
-      ? { label: copy.shell.groupsHome, icon: "groups" as const, href: APP_HOME }
-      : { label: treasuryCopy.area.lihimHome, icon: "arrowRight" as const, href: LANDING },
-  ];
+  const home = signedIn
+    ? { label: copy.shell.groupsHome, icon: "groups" as const, href: APP_HOME }
+    : { label: treasuryCopy.area.lihimHome, icon: "arrowRight" as const, href: LANDING };
   // With large text the bar has two rows. What gets the focus must not stop behind it.
   const measure = useCallback((el: HTMLElement | null) => {
     if (!el) return;
@@ -63,23 +59,20 @@ export function TreasuryBar() {
           </span>
         </Link>
         <nav aria-label={copy.shell.sidebarLabel} className="ml-auto flex items-center max-lg:hidden">
-          {links.map(({ label, icon, href }) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={pathname === href ? "page" : undefined}
-              className="inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-label text-text-2 pressable-row hover:text-text-1 [&[aria-current]]:text-text-1"
-            >
-              <Icon icon={icon} size={16} />
-              {label}
-            </Link>
-          ))}
+          <Link
+            href={home.href}
+            className="inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-label text-text-2 pressable-row hover:text-text-1"
+          >
+            <Icon icon={home.icon} size={16} />
+            {home.label}
+          </Link>
+          <InfoLink />
         </nav>
         {/* Not two times "Get a wallet" on a screen. It keeps its place, so that nothing beside it moves. */}
         <div tabIndex={-1} className="min-w-0 outline-none max-lg:ml-auto [body:has([data-get-wallet])_&]:invisible">
           <WalletButton bar />
         </div>
-        <OverflowMenu icon="menu" label={copy.shell.menu} items={links} className="-mr-3 size-11 lg:hidden" />
+        <OverflowMenu icon="menu" label={copy.shell.menu} items={[home, { label: copy.shell.info, icon: "info", href: INFO }]} className="-mr-3 size-11 lg:hidden" />
       </div>
     </header>
   );

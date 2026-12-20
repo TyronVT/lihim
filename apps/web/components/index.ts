@@ -18,6 +18,7 @@ export { HashChip } from "./hash-chip";
 export { Icon, Icons, ICON_SIZE, ICON_STROKE, APP_BAR_ICON_SIZE, type IconName, type IconProps } from "./icons";
 export type { Glyph, GlyphProps } from "./glyphs";
 export { Illustration, type IllustrationName } from "./illustration";
+export { InfoLink } from "./info-link";
 export { Link, NavigationProvider, useNavigate } from "./link";
 export { ListRow } from "./list-row";
 export { OverflowMenu, type OverflowMenuItem } from "./overflow-menu";

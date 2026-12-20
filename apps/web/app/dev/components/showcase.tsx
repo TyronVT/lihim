@@ -233,7 +233,7 @@ export function Showcase() {
       <AppBar
         title="Components"
         backHref="/"
-        right={<AppBarAction label="Who can see what" icon="anonymous" href="/privacy" />}
+        right={<AppBarAction label="Who can see what" icon="anonymous" href="/info/privacy" />}
       />
       <Screen withFooter>
         <PageHeader level={2} title="Lihim components" description="Every primitive in every state. Toggle theme to check both." />
@@ -539,7 +539,7 @@ export function Showcase() {
         </Block>
 
         <Block title="Footer links (R14, compact/medium)">
-          <FooterLinks settings />
+          <FooterLinks />
         </Block>
 
         <Block title="Desktop shell pieces">

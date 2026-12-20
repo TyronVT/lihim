@@ -486,7 +486,6 @@ export const copy = {
       "Your browser blocks alerts from Lihim. To turn on alerts, allow notifications for this site in your browser settings. Then come back to this page.", // (draft copy)
     alertsUnsupported: "This browser cannot show alerts. On an iPhone, add Lihim to your Home Screen first.", // (draft copy)
     displayTitle: "Display",
-    privacyTitle: "Privacy",
     accountTitle: "Account",
     signOut: "Sign out",
     signingOut: "Signing out…",
@@ -510,6 +509,7 @@ export const copy = {
     homeLink: "Lihim: your groups",
     yourGroups: "Your groups",
     privacy: "Who can see what",
+    info: "Information",
     settings: "Settings",
     signIn: "Sign in",
     groupsHome: "Your groups",
@@ -599,6 +599,11 @@ export const copy = {
    * who sees what and name what we can't protect against. No "public record" (L9-only) —
    * say "verify page".
    */
+  info: {
+    title: "Information",
+    privacy: "What the admin, the members and the public can see.",
+  },
+
   privacy: {
     title: "Who can see what",
     intro:
