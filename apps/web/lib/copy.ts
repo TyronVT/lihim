@@ -523,6 +523,12 @@ export const copy = {
     menu: "Menu",
     /** Accessible name of the pinned buttons at the bottom of a phone screen. */
     actions: "Actions",
+    /** The two sections of the sidebar. */
+    polls: "Polls",
+    pollsNote: "Anonymous",
+    sidebarToggle: "Sidebar",
+    sidebarSmall: "Show only the icons",
+    sidebarWide: "Show the names",
     treasury: "Treasury",
     /** Next to each treasury link, because everything else in the app is anonymous. */
     treasuryNote: "Not anonymous",
@@ -686,6 +692,7 @@ export const copy = {
           title: "What the servers receive",
           body:
             "When you open a treasury page, the Lihim server receives the address of the treasury. " +
+            "If you are signed in, the page also reads your name from your Lihim account, and it can read your groups if you open Polls in the sidebar. " +
             "A Stellar network service receives your reads and your transactions. Both can see your IP address. " +
             "Lihim does not store which wallet belongs to which Lihim user.",
         },

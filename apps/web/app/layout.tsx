@@ -4,6 +4,7 @@ import { NavigationProvider } from "@/components/link";
 import { Toaster } from "@/components/toast";
 import { copy } from "@/lib/copy";
 import { env } from "@/lib/env";
+import { sidebarInitScript } from "@/lib/sidebar";
 import { themeInitScript } from "@/lib/theme";
 import "./globals.css";
 
@@ -51,10 +52,12 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    // suppressHydrationWarning: the theme script may set data-theme before React hydrates.
+    // suppressHydrationWarning: the scripts may set data-theme and data-sidebar before React hydrates.
     <html lang="en-PH" className={`${geist.variable} ${geistMono.variable}`} suppressHydrationWarning>
       <head>
+        {/* Each one alone: from a client module they are references here, and cannot be joined. */}
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: sidebarInitScript }} />
       </head>
       <body>
         <NavigationProvider>
