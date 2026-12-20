@@ -64,7 +64,7 @@
 ## Try it
 
 1. Open **[lihim.tech](https://lihim.tech)** and sign up with a passkey (Face ID,
-   fingerprint or device PIN). There is no password, wallet or seed phrase. The passkey must
+   fingerprint or device PIN). Polls need no password, wallet or seed phrase. The passkey must
    support the WebAuthn PRF extension: Google Password Manager and iCloud Keychain do; Brave's
    local passkey store does not.
 2. Create a group and share its invite link. Each person who joins gets a new identity for this
@@ -412,12 +412,15 @@ There is no CI workflow yet; run the commands above before pushing.
 
 ## Product rules
 
-1. **Lihim never moves money.** No payments, prizes, bets or paid answers.
+These rules are about polls. The [treasury](packages/treasury/README.md) (`/treasury`) is a separate area: it
+holds test tokens, its members use their own wallets, and it is **not** anonymous.
+
+1. **Polls never move money.** No payments, prizes, bets or paid answers.
 2. **No identity on-chain.** Only roots, commitments, nullifiers, poll ids and answers.
 3. **The vote path is unauthenticated.** An answer that reaches the relay with identity attached is a bug.
 4. **Minimum group size.** A poll can't open below `min_members`.
 5. **Honest copy.** "Anonymous to the group and the public", never "100% anonymous".
-6. **No crypto exposure.** Users never hold XLM, see fees or manage seed phrases. Passkey only.
+6. **No crypto exposure in polls.** Poll users need no wallet. They never hold XLM, see fees or manage seed phrases. Passkey only.
 7. **Stay Semaphore V4–compatible.** No custom circuit in the kit.
 
 ## Roadmap

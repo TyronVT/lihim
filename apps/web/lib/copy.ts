@@ -7,6 +7,10 @@
  * - Never: blockchain, on-chain, wallet, ZK, proof, nullifier, Stellar, XLM, gas, fee.
  *   Only L9 (`copy.verify`) may say "public record", show hashes, and mention Stellar
  *   in its footnote.
+ *   Exception: the treasury section is in `lib/treasury/copy.ts`, so only /treasury loads it. It may
+ *   say wallet, Stellar, XLM, fee and vote, because a treasury is public and not anonymous.
+ *   In this file, only `landing.treasury` and `privacy.treasury` may say wallet, Stellar, Testnet and
+ *   vote, and only about the treasury. Each link to the treasury says that it is not anonymous.
  * - Never nudge individuals: no "you haven't voted".
  * - English only. "Lihim" (the app name) is the one word that is not English.
  * - Write to ASD-STE100 (Simplified Technical English):
@@ -521,6 +525,9 @@ export const copy = {
     noGroups: "You are not in a group.",
     /** Visually hidden label for the footer links landmark. */
     footerLabel: "More",
+    treasury: "Treasury",
+    /** Next to each treasury link, because everything else in the app is anonymous. */
+    treasuryNote: "Not anonymous",
     /** Accessible name of a Screen's right rail. */
     railLabel: "Details",
   },
@@ -580,6 +587,13 @@ export const copy = {
     retry: "Try again",
   },
 
+  landing: {
+    treasury: {
+      body: "Lihim also has a treasury for shared group funds. Polls are anonymous. The treasury is not: anyone can see its members, its payments and their revealed votes.",
+      link: "Open the treasury on Testnet",
+    },
+  },
+
   /**
    * L8. Every claim here must hold against the threat table in lihim-SPEC.md: say exactly
    * who sees what and name what we can't protect against. No "public record" (L9-only) —
@@ -588,7 +602,8 @@ export const copy = {
   privacy: {
     appBarTitle: "Privacy",
     title: "Who can see what",
-    intro: "Anonymous to the group and the public. This page tells you what each person can see.",
+    intro:
+      "Polls are anonymous to the group and the public. The treasury is not anonymous. This page tells you what each person can see.",
 
     rows: [
       {
@@ -637,6 +652,40 @@ export const copy = {
         body: "The admin controls the invite link. If the number of members is too high for your group, ask the admin.",
       },
     ],
+
+    treasury: {
+      title: "The treasury is not anonymous",
+      body: "The treasury is a separate area for shared group funds. It does not use your passkey, your groups or your answers.",
+      items: [
+        {
+          title: "What anyone can see",
+          body:
+            "A treasury is on Stellar, which is a public network. Anyone can see the wallet addresses of the members, " +
+            "the balance, the deposits, the proposals and the payments.",
+        },
+        {
+          title: "What anyone can see about a vote",
+          body:
+            "Anyone can see that a member voted. The choice is hidden until the member reveals the vote. " +
+            "After that, the choice and the address of the member stay public.",
+        },
+        {
+          title: "What your browser stores",
+          body:
+            "Your browser stores the list of your treasuries and the names that you give them. It also stores your sealed votes " +
+            "with their secrets, and whether you connected a wallet. " +
+            "Lihim does not receive this data. If you clear the browser data, it is lost.",
+        },
+        {
+          title: "What the servers receive",
+          body:
+            "When you open a treasury page, the Lihim server receives the contract ID of the treasury. " +
+            "A Stellar network service receives your reads and your transactions. Both can see your IP address. " +
+            "Lihim does not store which wallet belongs to which Lihim user.",
+        },
+      ],
+      limitsLink: "Read the limits of the treasury",
+    },
   },
 
   errors: {

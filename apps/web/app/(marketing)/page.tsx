@@ -10,6 +10,7 @@ import { ProofDemo } from "./_components/proof-demo";
 import { LitCard, Reveal } from "./_components/reveal";
 import styles from "./landing.module.css";
 import { APP_HOME, LANDING } from "@/lib/routes";
+import { treasuryRoutes } from "@/lib/treasury/routes";
 
 export const metadata: Metadata = {
   title: { absolute: `${copy.brand.name} — ${copy.brand.tagline}` },
@@ -207,7 +208,7 @@ export default function WelcomePage() {
           </div>
         </Section>
 
-        <Section id="rules" overline="Rules" title="Lihim will never do these things.">
+        <Section id="rules" overline="Rules" title="Lihim polls will never do these things.">
           <ul className="mt-10 grid gap-3 md:grid-cols-3">
             {RULES.map((r, i) => (
               <Reveal as="li" key={r.title} delay={i * 80}>
@@ -252,7 +253,7 @@ function TopBar() {
         <Link href={LANDING} aria-label="Lihim home" className="rounded-sm">
           <Lockup markSize={32} />
         </Link>
-        <nav aria-label="Page sections" className="hidden items-center gap-8 text-label text-text-2 md:flex">
+        <nav aria-label="Page sections" className="hidden items-center gap-6 text-label text-text-2 md:flex lg:gap-8">
           <a href="#how" className="hover:text-text-1">
             How it works
           </a>
@@ -265,8 +266,11 @@ function TopBar() {
           <Link href="/privacy" className="hover:text-text-1">
             Who can see what
           </Link>
+          <Link href={treasuryRoutes.start} className="hover:text-text-1">
+            {copy.shell.treasury} <span className="text-caption text-text-3">{copy.shell.treasuryNote}</span>
+          </Link>
         </nav>
-        <Button asChild block={false} className="min-h-10 px-4">
+        <Button asChild block={false} className="min-h-10 shrink-0 px-4">
           <Link href={APP_HOME}>Open app</Link>
         </Button>
       </div>
@@ -395,10 +399,19 @@ function Footer() {
     <footer className="border-t border-border">
       <div className={cn(WRAP, "flex flex-col gap-6 py-10 sm:flex-row sm:items-center sm:justify-between")}>
         <Lockup markSize={28} tagline={copy.brand.tagline} />
-        <p className="max-w-[44ch] text-caption text-text-3">
-          In development: the contracts run on Stellar testnet. Lihim never moves money. Lihim puts no names
-          on-chain.
-        </p>
+        <div className="flex max-w-[44ch] flex-col items-start gap-2 text-caption text-text-3">
+          <p>
+            In development: the contracts run on Stellar testnet. Lihim polls never move money. Lihim puts no names
+            on-chain.
+          </p>
+          <p>{copy.landing.treasury.body}</p>
+          <Link
+            href={treasuryRoutes.start}
+            className="inline-flex min-h-12 items-center text-label text-text-2 underline underline-offset-4 hover:text-text-1"
+          >
+            {copy.landing.treasury.link}
+          </Link>
+        </div>
       </div>
     </footer>
   );
@@ -410,7 +423,7 @@ const STEPS: { icon: IconName; title: string; body: string }[] = [
   {
     icon: "passkey",
     title: "Join with a passkey",
-    body: "Open the invite. Use Face ID or your fingerprint. You do not need a password, a wallet or a seed phrase.",
+    body: "Open the invite. Use Face ID or your fingerprint. For polls, you do not need a password, a wallet or a seed phrase.",
   },
   {
     icon: "members",
@@ -527,7 +540,7 @@ const STACK: { icon: IconName; title: string; blurb: string; items: string[] }[]
 const RULES = [
   {
     title: "Move money",
-    body: "No payments, no prizes, no bets and no paid answers. Never.",
+    body: "Polls have no payments, no prizes, no bets and no paid answers. Never.",
   },
   {
     title: "Put your name on-chain",

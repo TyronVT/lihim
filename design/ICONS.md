@@ -45,7 +45,7 @@ through `Icon` / `Icons` in `apps/web/components/icons.tsx`. Contact sheet:
 - Crypto imagery: chains, coins, blocks, wallets, hexagon nodes.
 - A copy of a Lucide path. Same metaphor is fine; the geometry must be our own.
 
-## Inventory (42 icons)
+## Inventory (43 icons)
 
 Name = key in `Icons`. "Where" lists the main uses; the placement step may add
 more where the same meaning appears.
@@ -63,6 +63,7 @@ more where the same meaning appears.
 | `copy` | `Copy` | Copy text | Two offset slips, back one only drawn where it shows | Hash chips, Copy link |
 | `verify` | `Verify` | Check the public record | Magnifier lens (gap) with a small tick inside the lens | Verify links, L9 entry points |
 | `invite` | `Invite` | Invite link | Two open links (oval loops) joined at an angle, drawn as two hooks, not chain links | Invite link button, invite notices |
+| `treasury` | `Treasury` | Treasury area (shared funds, not anonymous) | Building front: roof with the gap at upper right, three columns, base line. Never a coin or a wallet | Sidebar, Home footer row |
 
 ### Major actions (new, go on primary and secondary buttons) — `glyphs/account.tsx` and `glyphs/actions.tsx`
 

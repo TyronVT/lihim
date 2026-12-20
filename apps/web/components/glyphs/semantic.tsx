@@ -44,6 +44,11 @@ export const Verify = createGlyph("verify", <>
   <path d="M15.5 15.5L21 21" />
   <path d="M7.5 10.5L9.5 12.5L13.5 8.5" />
 </>);
+export const Treasury = createGlyph("treasury", <>
+  <path d="M16 5.5L20.5 8V9.5H3.5V8L11.4 3.4Q12 3 12.6 3.4" />
+  <path d="M6.5 13V17M12 13V17M17.5 13V17" />
+  <path d="M3.5 20.5H20.5" />
+</>);
 // Two U hooks on the diagonal, mouths facing, each one's inner arm inside the other.
 // Arms sit r·(1,1) = (3,3) apart so every end lands on the grid; linkOff reuses them.
 export const Invite = createGlyph("invite", <>
