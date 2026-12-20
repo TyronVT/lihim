@@ -63,3 +63,40 @@ export function stepEnds(proposal: ProposalState): bigint | null {
       return null;
   }
 }
+
+/** Why `actionsFor` has nothing for a connected account on an open proposal. */
+export function whyNoAction(
+  phase: ProposalState["phase"],
+  { isMember, votes }: { isMember: boolean; votes: AccountVotes },
+): "notMember" | "sealed" | "didNotVote" | "revealed" | "votedToCancel" {
+  if (!isMember) return "notMember";
+  if (phase === "Approved") return "votedToCancel";
+  if (!votes.vote) return "didNotVote";
+  return votes.vote.tag === "Revealed" ? "revealed" : "sealed";
+}
+
+/** The number in a link. Ids are u64 and start at 1; anything else is null, so no link has two spellings. */
+export function parseProposalId(text: string): bigint | null {
+  if (!/^[1-9]\d{0,19}$/.test(text)) return null;
+  const id = BigInt(text);
+  return id < 1n << 64n ? id : null;
+}
+
+export interface MemberVotes extends AccountVotes {
+  member: string;
+}
+
+/** What each member did. Skips the reads that the proposal's own counts already answer. */
+export async function loadMemberVotes(contractId: string, proposal: ProposalState, members: string[]): Promise<MemberVotes[]> {
+  const treasury = openTreasury(contractId);
+  return Promise.all(
+    members.map(async (member) => {
+      const key = { proposal_id: proposal.id, member };
+      const [vote, votedToCancel] = await Promise.all([
+        proposal.commits > 0 ? treasury.vote(key).then(resultOf) : undefined,
+        proposal.cancels > 0 ? treasury.cancel_vote(key).then(resultOf) : false,
+      ]);
+      return { member, vote: vote ?? undefined, votedToCancel };
+    }),
+  );
+}

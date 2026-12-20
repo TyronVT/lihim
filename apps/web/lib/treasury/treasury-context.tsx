@@ -1,11 +1,15 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@/lib/data/hooks";
 import { loadTreasury, type LoadedTreasury } from "./client";
 
 export interface TreasuryContextValue extends LoadedTreasury {
   contractId: string;
+  /** The last `reload` failed, so this is what the read before it found. */
+  stale: boolean;
+  /** A `reload` is in progress. */
+  reading: boolean;
   /** Read the contract again. Call it after each transaction; the old data stays on screen meanwhile. */
   reload: () => void;
 }
@@ -24,11 +28,29 @@ export function TreasuryProvider({
   failed: (error: unknown, reload: () => void) => ReactNode;
   children: ReactNode;
 }) {
-  const query = useQuery(() => loadTreasury(contractId), [contractId]);
+  const last = useRef<LoadedTreasury | null>(null);
+  const [reading, setReading] = useState(false);
+  const query = useQuery(async () => {
+    try {
+      last.current = await loadTreasury(contractId);
+      return { ...last.current, stale: false };
+    } catch (error) {
+      // A failed reload must not take the page down, with the message of the transaction before it.
+      if (last.current?.status.contractId === contractId) return { ...last.current, stale: true };
+      throw error;
+    } finally {
+      setReading(false);
+    }
+  }, [contractId]);
+  const { reload: readAgain } = query;
+  const reload = useCallback(() => {
+    setReading(true);
+    readAgain();
+  }, [readAgain]);
   if (query.status === "loading") return loading;
-  if (query.status === "error") return failed(query.error, query.reload);
+  if (query.status === "error") return failed(query.error, reload);
   return (
-    <TreasuryContext.Provider value={{ contractId, ...query.data, reload: query.reload }}>{children}</TreasuryContext.Provider>
+    <TreasuryContext.Provider value={{ contractId, ...query.data, reading, reload }}>{children}</TreasuryContext.Provider>
   );
 }
 

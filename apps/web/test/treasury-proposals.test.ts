@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionsFor, type AccountVotes } from "@/lib/treasury/proposals";
+import { actionsFor, parseProposalId, whyNoAction, type AccountVotes } from "@/lib/treasury/proposals";
 
 const times = { voting_ends: 100n, reveal_ends: 200n };
 const none: AccountVotes = { vote: undefined, votedToCancel: false };
@@ -25,5 +25,39 @@ describe("actionsFor", () => {
     ["cancelled", "Cancelled", member(opened), 300n, []],
   ] as const)("%s", (_, phase, account, now, expected) => {
     expect(actionsFor({ ...times, phase }, account, now)).toEqual(expected);
+  });
+});
+
+describe("whyNoAction", () => {
+  it.each([
+    ["Voting", { isMember: false, votes: none }, "notMember"],
+    ["Voting", member(sealed), "sealed"],
+    ["Revealing", member(none), "didNotVote"],
+    ["Revealing", member(opened), "revealed"],
+    ["Approved", member({ ...opened, votedToCancel: true }), "votedToCancel"],
+  ] as const)("%s %#", (phase, account, expected) => {
+    expect(actionsFor({ ...times, phase }, account, phase === "Voting" ? 50n : 150n)).toEqual([]);
+    expect(whyNoAction(phase, account)).toBe(expected);
+  });
+});
+
+describe("parseProposalId", () => {
+  it.each([
+    ["1", 1n],
+    ["18446744073709551615", (1n << 64n) - 1n],
+    ["18446744073709551616", null],
+    ["99999999999999999999", null],
+    ["0", null],
+    ["01", null],
+    ["-1", null],
+    ["1.0", null],
+    ["1e3", null],
+    ["0x1", null],
+    [" 1", null],
+    ["1\n", null],
+    ["", null],
+    ["abc", null],
+  ])("%j", (text, expected) => {
+    expect(parseProposalId(text)).toBe(expected);
   });
 });
