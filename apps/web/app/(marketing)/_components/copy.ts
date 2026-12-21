@@ -7,7 +7,7 @@ import type { IconName } from "@/components";
  */
 export const landingCopy = {
   description:
-    "Anonymous polls for groups, verified on Stellar with Semaphore V4 zero-knowledge proofs. Only members can answer, and each member answers one time. Nobody can see who gave which answer.",
+    "Anonymous polls for groups, verified on Stellar with Semaphore V4 zero-knowledge proofs. Only members can answer, and each member answers one time. Nobody can see who gave which answer. For money, a treasury lets the group approve each payment with a sealed vote.",
 
   nav: {
     label: "Page sections",
@@ -15,7 +15,6 @@ export const landingCopy = {
     how: "How it works",
     proof: "The proof",
     technology: "The technology",
-    /** The note is in the name, because a menu row has no second text. */
     treasury: "Treasury",
   },
 
@@ -27,6 +26,7 @@ export const landingCopy = {
     after: "think.",
     lede: "Anonymous polls for your group, verified on Stellar. Each member answers one time. Nobody can see who gave which answer. This includes the admin.",
     proof: "See the proof",
+    treasury: "For the group's money, there is a treasury",
   },
 
   example: {
@@ -196,6 +196,74 @@ root ∈ recent roots,  N ∉ used  →  store N`,
       (atRoot ? " The path from your leaf to the root is highlighted." : ""),
   },
 
+  treasury: {
+    title: "Spend the group's money together",
+    intro:
+      "Polls never move money. For money, Lihim has a treasury. The members vote on each payment, and nothing leaves until enough of them approve.",
+    example: {
+      title: "Example proposal",
+      payment: "Pay 120 XLM to the retreat venue",
+      rule: "2 of 3 members must approve.",
+      votesLabel: "Votes",
+      you: "you",
+      notYet: "Not voted",
+      sealedLabel: "Sealed",
+      approve: "Approve",
+      reject: "Reject",
+      seal: "Seal my vote",
+      reveal: "Reveal the votes",
+      again: "Start again",
+      status: {
+        voting: "Two members voted. Anyone can see that. Nobody can see how. Choose your vote, then seal it.",
+        sealed: "All three votes are sealed. Each is a hash, so nobody can follow the first vote.",
+        approved: "Approved, 2 of 3. The payment waits for the delay, so the members can cancel it. Then anyone can send it.",
+        rejected: "Rejected, 1 of 3. Nothing leaves the treasury.",
+      },
+    },
+    steps: [
+      {
+        icon: "deposit",
+        title: "Put money in",
+        body: "Anyone can deposit. The treasury holds one token, such as XLM. It has no admin. Money leaves only through a proposal that the members approve.",
+      },
+      {
+        icon: "proposePayment",
+        title: "Propose a payment",
+        body: "A member says who gets how much, and why. Each member connects a Stellar wallet.",
+      },
+      {
+        icon: "seal",
+        title: "Vote sealed",
+        body: "Each member sends a hash of the vote. Anyone can see who voted. Nobody can see how until the vote closes.",
+      },
+      {
+        icon: "reveal",
+        title: "Reveal",
+        body: "Then the members reveal. Each choice becomes public, with the address. The payment needs the number of approvals that the group set.",
+      },
+      {
+        icon: "pay",
+        title: "Wait, then pay",
+        body: "An approved payment waits for a delay, and the members can vote to cancel it. Then anyone can send it, if it fits under the spending cap.",
+      },
+    ] satisfies { icon: IconName; title: string; body: string }[],
+    doesTitle: "What the treasury guarantees",
+    does: [
+      "Money leaves only through an approved proposal.",
+      "A spending cap limits how much leaves in each period.",
+      "The delay gives the members time to cancel a payment.",
+      "The settings change only through the same vote and delay.",
+    ],
+    doesNotTitle: "What the treasury does not do",
+    doesNot: [
+      "Hide how you voted. Votes are sealed, not anonymous. Each choice is public after the reveal.",
+      "Recover lost keys. If too many members lose their keys, nobody can move the money.",
+      "Stop members who work together. The cap and the delay only slow them down.",
+      "Replace an audit. The contract has tests, but no security review yet.",
+    ],
+    open: "Open the treasury",
+  },
+
   technology: {
     title: "The technology",
     layers: [
@@ -207,9 +275,15 @@ root ∈ recent roots,  N ∉ used  →  store N`,
       },
       {
         icon: "poll",
-        title: "Stellar contracts",
+        title: "Poll contracts",
         blurb: "Three Soroban contracts: the verifier, the Semaphore groups and the polls.",
         items: ["Rust", "soroban-sdk 28", "soroban-poseidon", "BN254 host functions"],
+      },
+      {
+        icon: "treasury",
+        title: "Treasury contract",
+        blurb: "One Soroban contract for each treasury, with no admin and no upgrade function. Votes are sealed with SHA-256 commitments.",
+        items: ["Rust", "soroban-sdk 28", "Stellar Asset Contract tokens", "Commit-reveal", "@lihim/treasury SDK and CLI", "@stellar/varial-sdk"],
       },
       {
         icon: "passkey",
