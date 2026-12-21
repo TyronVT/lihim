@@ -9,7 +9,7 @@
  *   in its footnote.
  *   Exception: the treasury section is in `lib/treasury/copy.ts`, so only /treasury loads it. It may
  *   say wallet, Stellar, XLM, fee and vote, because a treasury is public and not anonymous.
- *   In this file, only `landing.treasury` and `privacy.treasury` may say wallet, Stellar, Testnet and
+ *   In this file, only `privacy.treasury` may say wallet, Stellar, Testnet and
  *   vote, and only about the treasury.
  * - Never nudge individuals: no "you haven't voted".
  * - English only. "Lihim" (the app name) is the one word that is not English.
@@ -588,13 +588,6 @@ export const copy = {
     goHome: "Go to Lihim",
     unreachable: "Lihim cannot get the public record now. Wait a minute and try again.",
     retry: "Try again",
-  },
-
-  landing: {
-    treasury: {
-      body: "Lihim also has a treasury for the shared money of a group. Polls are anonymous. The treasury is not: anyone can see its members, its payments and their revealed votes.",
-      link: "Open the treasury",
-    },
   },
 
   /**

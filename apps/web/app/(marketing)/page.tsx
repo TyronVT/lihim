@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Button, Icon, Illustration, InfoLink, Lockup, OverflowMenu, type OverflowMenuItem } from "@/components";
+import { Button, Icon, Illustration, InfoLink, Lockup, OverflowMenu, type IconName, type OverflowMenuItem } from "@/components";
 import { Link } from "@/components/link";
 import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
-import { APP_HOME, INFO, INFO_PRIVACY, LANDING } from "@/lib/routes";
+import { APP_HOME, INFO, INFO_LIMITS, INFO_PRIVACY, LANDING } from "@/lib/routes";
+import { treasuryCopy } from "@/lib/treasury/copy";
 import { treasuryRoutes } from "@/lib/treasury/routes";
 import { landingCopy as t } from "./_components/copy";
 import { ExamplePoll } from "./_components/example-poll";
+import { ExampleProposal } from "./_components/example-proposal";
 import { OpenInBar } from "./_components/open-in-bar";
 import { ProofDemo } from "./_components/proof-demo";
 import styles from "./landing.module.css";
@@ -56,6 +58,14 @@ export default function WelcomePage() {
                   <a href="#zk">{t.hero.proof}</a>
                 </Button>
               </div>
+              <a
+                href="#treasury"
+                className="mt-6 -ml-1 inline-flex min-h-11 items-center gap-2 rounded-md px-1 text-label text-text-2 pressable-row hover:text-text-1"
+              >
+                <Icon icon="treasury" className="shrink-0" />
+                {t.hero.treasury}
+                <Icon icon="arrowDown" size={16} className="shrink-0" />
+              </a>
             </div>
             <ExamplePoll />
           </div>
@@ -123,6 +133,25 @@ export default function WelcomePage() {
           </ol>
         </Section>
 
+        <Section id="treasury" title={t.treasury.title} intro={t.treasury.intro}>
+          <div className="mt-10 grid items-start gap-12 lg:grid-cols-[minmax(0,480px)_minmax(0,1fr)] lg:gap-16">
+            <ExampleProposal />
+            <Steps steps={t.treasury.steps} />
+          </div>
+          <div className="mt-12 grid gap-8 md:grid-cols-2">
+            <Honest tone="yes" title={t.treasury.doesTitle} items={t.treasury.does} />
+            <Honest tone="no" title={t.treasury.doesNotTitle} items={t.treasury.doesNot} />
+          </div>
+          <div className={ACTIONS}>
+            <Button asChild variant="secondary" size="large" icon="treasury" className={ACTION}>
+              <Link href={treasuryRoutes.start}>{t.treasury.open}</Link>
+            </Button>
+            <Button asChild variant="ghost" size="large" icon="info" className={ACTION}>
+              <Link href={INFO_LIMITS}>{treasuryCopy.limits.title}</Link>
+            </Button>
+          </div>
+        </Section>
+
         <Section id="stack" title={t.technology.title}>
           <dl className="mt-8 divide-y divide-border border-y border-border">
             {t.technology.layers.map((g) => (
@@ -179,7 +208,7 @@ const MENU: OverflowMenuItem[] = [
   { label: t.nav.how, icon: "list", href: "#how" },
   { label: t.nav.proof, icon: "verified", href: "#zk" },
   { label: t.nav.technology, icon: "info", href: "#stack" },
-  { label: t.nav.treasury, icon: "treasury", href: treasuryRoutes.start },
+  { label: t.nav.treasury, icon: "treasury", href: "#treasury" },
   { label: copy.shell.info, icon: "info", href: INFO },
 ];
 
@@ -201,9 +230,9 @@ function TopBar() {
           <a href="#stack" className={link}>
             {t.nav.technology}
           </a>
-          <Link href={treasuryRoutes.start} className={link}>
-            {copy.shell.treasury}
-          </Link>
+          <a href="#treasury" className={link}>
+            {t.nav.treasury}
+          </a>
           <InfoLink />
         </nav>
         <OpenInBar heroId={HERO_OPEN} />
@@ -284,6 +313,26 @@ function Comparison() {
   );
 }
 
+/** Steps down a line: the icon in a ring, and the words beside it. */
+function Steps({ steps }: { steps: { icon: IconName; title: string; body: string }[] }) {
+  return (
+    <ol className="grid">
+      {steps.map((s, i) => (
+        <li key={s.title} className="relative flex gap-4 pb-8 last:pb-0">
+          {i < steps.length - 1 && <span aria-hidden className="absolute top-11 bottom-0 left-[21px] w-px bg-border" />}
+          <span className="relative flex size-11 shrink-0 items-center justify-center rounded-full border border-border-control">
+            <Icon icon={s.icon} className="text-text-1" />
+          </span>
+          <div className="flex flex-col gap-1 pt-2.5">
+            <h3 className="text-heading text-text-1">{s.title}</h3>
+            <p className="max-w-[56ch] text-body text-text-2">{s.body}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function Honest({ tone, title, items }: { tone: "yes" | "no"; title: string; items: string[] }) {
   return (
     <div>
@@ -307,10 +356,6 @@ function Footer() {
         <Lockup markSize={32} tagline={copy.brand.tagline} />
         <div className="flex max-w-[52ch] flex-col items-start gap-3 text-label font-normal text-text-2">
           <p>{t.footer.status}</p>
-          <p>{copy.landing.treasury.body}</p>
-          <Button asChild variant="secondary" block={false} icon="treasury">
-            <Link href={treasuryRoutes.start}>{copy.landing.treasury.link}</Link>
-          </Button>
         </div>
       </div>
     </footer>
